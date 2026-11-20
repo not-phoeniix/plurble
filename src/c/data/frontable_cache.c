@@ -1,25 +1,18 @@
 #include "frontable_cache.h"
+#include "../data/persist_keys.h"
 #include "../tools/string_tools.h"
-
-#define PRONOUNS_KEY 2
-#define FRONTABLES_NUM_KEY 3
-#define FRONTABLES_KEY_MIN 4
-#define FRONTABLES_KEY_MAX 20
-#define GROUPS_NUM_KEY 21
-#define GROUPS_KEY_MIN 22
-#define GROUPS_KEY_MAX 30
 
 // tweak these to adjust how much memory is allocated
 // #define MAX_CACHED_FRONTABLES 64
 #define MAX_CACHED_FRONTABLES 96
 #define MAX_CACHED_PRONOUNS 16
-#define MAX_CACHED_GROUPS GROUP_LIST_MAX_COUNT
+#define MAX_CACHED_GROUPS GROUP_SYSTEM_MAX_GROUPS
 #define COMPRESSED_NAME_LENGTH 20
 // #define COMPRESSED_NAME_LENGTH 16
 #define COMPRESSED_PRONOUNS_LENGTH 11
 
-#define FRONTABLE_QUEUE_SIZE 200
-#define GROUP_QUEUE_SIZE GROUP_LIST_MAX_COUNT
+#define FRONTABLE_QUEUE_SIZE FRONTABLE_SYSTEM_MAX_FRONTABLES
+#define GROUP_QUEUE_SIZE GROUP_SYSTEM_MAX_GROUPS
 #define CURRENT_FRONTER_QUEUE_SIZE 100
 
 // ~~~ current memory footprint ~~~
@@ -46,7 +39,7 @@ typedef struct CompressedFrontable {
 
 typedef struct CompressedGroup {
     char name[COMPRESSED_NAME_LENGTH];
-    uint8_t color;
+    uint8_t color_argb;
     uint8_t parent_index;
 } CompressedGroup;
 
@@ -62,180 +55,219 @@ typedef struct CurrentFrontData {
 //     uint8_t type;
 // } Command;
 
-static FrontableList members;
-static FrontableList custom_fronts;
-static FrontableList current_fronters;
-static GroupCollection groups;
+static FrontableSystem frontables;
+static IndexList members;
+static IndexList custom_fronts;
+static IndexList current_fronters;
+static GroupSystem groups;
 
-static Frontable** frontable_queue = NULL;
-static uint16_t frontable_queue_count = 0;
-static Group** group_queue = NULL;
-static uint16_t group_queue_count = 0;
+// static Frontable** frontable_queue = NULL;
+// static uint16_t frontable_queue_count = 0;
+// static Group** group_queue = NULL;
+// static uint16_t group_queue_count = 0;
+static FrontableSystem frontable_queue;
+static GroupSystem group_queue;
 static CurrentFrontData* current_fronter_queue = NULL;
 static uint16_t current_fronter_queue_count = 0;
 
-FrontableList* cache_get_members() { return &members; }
-FrontableList* cache_get_custom_fronts() { return &custom_fronts; }
-FrontableList* cache_get_current_fronters() { return &current_fronters; }
-Frontable* cache_get_first_fronter() {
-    if (current_fronters.frontables != NULL) {
-        return current_fronters.frontables[0];
+const IndexList* cache_get_members_list() { return &members; }
+const IndexList* cache_get_custom_fronts_list() { return &custom_fronts; }
+const IndexList* cache_get_current_fronters_list() { return &current_fronters; }
+Frontable cache_get_first_fronter() {
+    if (current_fronters.count == 0) {
+        return FRONTABLE_INVALID;
     }
 
-    return NULL;
+    return current_fronters.data[0];
 }
 
-Frontable* cache_get_frontable(uint32_t hash) {
+Frontable cache_get_frontable(uint32_t hash) {
     //! using just iteration to search isn't the best idea...
     //!   for the future, since we have hashes for each frontable:
     //!   make a hash map maybe !!!!
     // TODO: implement a hash map for frontable lookup
 
-    for (uint32_t i = 0; i < members.num_stored; i++) {
-        Frontable* member = members.frontables[i];
-        if (member->hash == hash) {
-            return member;
-        }
+    Frontable found_frontable = FRONTABLE_INVALID;
+    for (Frontable f = 0; f < frontables.count; f++) {
+        bool match = frontables.f_hash[f] == hash;
+        found_frontable = (found_frontable * !match) + (f * match);
     }
 
-    for (uint32_t i = 0; i < custom_fronts.num_stored; i++) {
-        Frontable* custom_front = custom_fronts.frontables[i];
-        if (custom_front->hash == hash) {
-            return custom_front;
-        }
-    }
-
-    return NULL;
+    return found_frontable;
 }
 
-void cache_add_frontable(Frontable* frontable) {
-    if (frontable_get_is_custom(frontable)) {
-        frontable_list_add(frontable, &custom_fronts);
+const FrontableSystem* cache_get_frontables() {
+    return &frontables;
+}
+
+Frontable cache_add_frontable(const FrontableData* data) {
+    Frontable f = frontable_system_add_frontable(&frontables, data);
+
+    if (f != FRONTABLE_INVALID) {
+        if (frontable_packed_data_get_is_custom(data->packed_data)) {
+            index_list_add(&custom_fronts, f);
+        } else {
+            index_list_add(&members, f);
+        }
     } else {
-        frontable_list_add(frontable, &members);
+        APP_LOG(
+            APP_LOG_LEVEL_ERROR,
+            "ERROR! Cannot add frontable '%s' to cache, limit has been reached!",
+            data->name
+        );
     }
+
+    return f;
 }
 
 void cache_clear_frontables() {
-    frontable_list_deep_clear(&members);
-    frontable_list_deep_clear(&custom_fronts);
+    frontable_system_clear(&frontables);
+    index_list_clear(&members);
+    index_list_clear(&custom_fronts);
 }
 
 void cache_add_current_fronter(uint32_t hash, uint32_t start_time) {
-    Frontable* frontable = cache_get_frontable(hash);
-    frontable->time_started_fronting = start_time;
-    if (frontable != NULL) {
-        frontable_set_is_fronting(frontable, true);
-        frontable_list_add(frontable, &current_fronters);
+    Frontable f = cache_get_frontable(hash);
+    if (f == FRONTABLE_INVALID) {
+        APP_LOG(
+            APP_LOG_LEVEL_ERROR,
+            "ERROR: cannot add frontable hash '%lu' to current fronters, hash invalid!",
+            hash
+        );
+        return;
     }
+
+    frontables.f_time_started_fronting[f] = start_time;
+    frontable_set_is_fronting(&frontables, f, true);
+    index_list_add(&current_fronters, f);
 }
 
 void cache_clear_current_fronters() {
-    for (uint16_t i = 0; i < current_fronters.num_stored; i++) {
-        frontable_set_is_fronting(current_fronters.frontables[i], false);
+    for (uint16_t i = 0; i < current_fronters.count; i++) {
+        frontable_set_is_fronting(
+            &frontables,
+            current_fronters.data[i],
+            false
+        );
     }
 
-    frontable_list_clear(&current_fronters);
+    index_list_clear(&current_fronters);
 }
 
-void cache_add_group(Group* group) {
-    if (groups.num_stored >= GROUP_LIST_MAX_COUNT) {
-        APP_LOG(APP_LOG_LEVEL_ERROR, "ERROR! Cannot add group '%s' to cache, limit has been reached!", group->name);
-        return;
-    }
-
-    groups.groups[groups.num_stored] = group;
-    groups.num_stored++;
-}
-
-GroupCollection* cache_get_groups() {
+const GroupSystem* cache_get_groups() {
     return &groups;
 }
 
+Group cache_add_group(const GroupData* data) {
+    Group g = group_system_add_group(&groups, data);
+
+    if (g == GROUP_INVALID) {
+        APP_LOG(
+            APP_LOG_LEVEL_ERROR,
+            "ERROR! Cannot add group '%s' to cache, limit has been reached!",
+            data->name
+        );
+    }
+
+    return g;
+}
+
 void cache_clear_groups() {
-    for (uint16_t i = 0; i < groups.num_stored; i++) {
-        group_destroy(groups.groups[i]);
-        groups.groups[i] = NULL;
-    }
-    groups.num_stored = 0;
+    group_system_clear(&groups);
 }
 
-void cache_queue_add_frontable(Frontable* frontable) {
-    if (frontable_queue_count >= FRONTABLE_QUEUE_SIZE) {
-        APP_LOG(APP_LOG_LEVEL_WARNING, "WARNING: Cannot add to frontable queue, max count has been reached!");
-        return;
+Frontable cache_queue_add_frontable(const FrontableData* data) {
+    Frontable f = frontable_system_add_frontable(&frontable_queue, data);
+
+    if (f == FRONTABLE_INVALID) {
+        APP_LOG(
+            APP_LOG_LEVEL_WARNING,
+            "WARNING: Cannot add to frontable queue, max count has been reached!"
+        );
     }
 
-    if (frontable_queue == NULL) {
-        frontable_queue = malloc(sizeof(Frontable*) * FRONTABLE_QUEUE_SIZE);
-    }
-
-    frontable_queue[frontable_queue_count] = frontable;
-    frontable_queue_count++;
+    return f;
 }
 
-void cache_queue_add_group(Group* group) {
-    if (group_queue_count >= GROUP_QUEUE_SIZE) {
-        APP_LOG(APP_LOG_LEVEL_WARNING, "WARNING: Cannot add to group queue, max count has been reached!");
-        return;
+Group cache_queue_add_group(const GroupData* data) {
+    Group g = group_system_add_group(&group_queue, data);
+
+    if (g == GROUP_INVALID) {
+        APP_LOG(
+            APP_LOG_LEVEL_WARNING,
+            "WARNING: Cannot add to group queue, max count has been reached!"
+        );
     }
 
-    if (group_queue == NULL) {
-        group_queue = malloc(sizeof(Group*) * GROUP_QUEUE_SIZE);
-    }
-
-    group_queue[group_queue_count] = group;
-    group_queue_count++;
+    return g;
 }
 
 void cache_queue_add_current_fronter(uint32_t hash, uint32_t start_time) {
     if (current_fronter_queue_count >= CURRENT_FRONTER_QUEUE_SIZE) {
-        APP_LOG(APP_LOG_LEVEL_WARNING, "WARNING: Cannot add to current fronter queue, max count has been reached!");
+        APP_LOG(
+            APP_LOG_LEVEL_WARNING,
+            "WARNING: Cannot add to current fronter queue, max count has been reached!"
+        );
         return;
     }
 
-    if (current_fronter_queue == NULL) {
-        current_fronter_queue = malloc(sizeof(CurrentFrontData) * CURRENT_FRONTER_QUEUE_SIZE);
-    }
-
-    current_fronter_queue[current_fronter_queue_count] = (CurrentFrontData) {
+    current_fronter_queue[current_fronter_queue_count++] = (CurrentFrontData) {
         .hash = hash,
         .start_time = start_time
     };
-
-    current_fronter_queue_count++;
 }
 
 void cache_queue_flush_frontables() {
+    // clear previous frontables in main list
     cache_clear_frontables();
 
-    for (uint16_t i = 0; i < frontable_queue_count; i++) {
+    for (Frontable f = 0; f < frontable_queue.count; f++) {
         // if current frontable is a member, add it to its groups
-        Frontable* member = frontable_queue[i];
-        if (!frontable_get_is_custom(member)) {
-            for (uint16_t j = 0; j < groups.num_stored; j++) {
+        if (!frontable_get_is_custom(&frontable_queue, f)) {
+            for (Group g = 0; g < groups.count; g++) {
+                uint32_t group_bit_field = frontable_queue.f_group_bit_field[f];
+
                 // check bit field, if flag at that given index is 1
                 //   add to the group at that index
-                if (((member->group_bit_field >> j) & 1) != 0) {
-                    frontable_list_add(member, groups.groups[j]->frontables);
+                if (((group_bit_field >> g) & 1) != 0) {
+                    index_list_add(&groups.g_frontables[g], f);
                 }
             }
         }
 
-        cache_add_frontable(frontable_queue[i]);
+        // copy frontable from queue system to actual system
+        Frontable dest_f = frontable_system_add_frontable_copy(
+            &frontables,
+            &frontable_queue,
+            f
+        );
+
+        if (dest_f != FRONTABLE_INVALID) {
+            if (frontable_get_is_custom(&frontables, dest_f)) {
+                index_list_add(&custom_fronts, f);
+            } else {
+                index_list_add(&members, f);
+            }
+        } else {
+            APP_LOG(
+                APP_LOG_LEVEL_ERROR,
+                "Frontable %s could not be copied from queue to main system!",
+                frontable_get_name(&frontable_queue, f)
+            );
+        }
     }
 
-    frontable_queue_count = 0;
+    frontable_system_clear(&frontable_queue);
 }
 
 void cache_queue_flush_groups() {
     cache_clear_groups();
 
-    for (uint16_t i = 0; i < group_queue_count; i++) {
-        cache_add_group(group_queue[i]);
+    for (Group g = 0; g < group_queue.count; g++) {
+        group_system_add_group_copy(&groups, &group_queue, g);
     }
 
-    group_queue_count = 0;
+    group_system_clear(&group_queue);
 }
 
 void cache_queue_flush_current_fronters() {
@@ -252,13 +284,14 @@ void cache_queue_flush_current_fronters() {
 static void store_pronoun_map(char* pronoun_map, size_t pronoun_map_size) {
     uint16_t pronoun_index = 0;
 
-    for (uint16_t i = 0; i < members.num_stored; i++) {
-        Frontable* member = members.frontables[i];
+    for (uint16_t i = 0; i < members.count; i++) {
+        Frontable f = members.data[i];
+        const char* f_pronouns = frontable_get_pronouns(&frontables, f);
 
         bool pronouns_exist = false;
         for (uint16_t j = 0; j < MAX_CACHED_PRONOUNS; j++) {
-            char* pronouns = pronoun_map + (j * (COMPRESSED_PRONOUNS_LENGTH));
-            if (string_start_same(member->pronouns, pronouns)) {
+            const char* map_pronouns = pronoun_map + (j * (COMPRESSED_PRONOUNS_LENGTH));
+            if (string_start_same(f_pronouns, map_pronouns)) {
                 pronouns_exist = true;
                 break;
             }
@@ -268,7 +301,7 @@ static void store_pronoun_map(char* pronoun_map, size_t pronoun_map_size) {
         if (!pronouns_exist && pronoun_index < MAX_CACHED_PRONOUNS) {
             string_safe_copy(
                 pronoun_map + (pronoun_index * COMPRESSED_PRONOUNS_LENGTH),
-                member->pronouns,
+                f_pronouns,
                 COMPRESSED_PRONOUNS_LENGTH
             );
             pronoun_index++;
@@ -285,20 +318,20 @@ static void store_frontables(char* pronoun_map) {
     uint16_t frontable_index = 0;
 
     // convert custom fronts into compressed frontables
-    for (uint16_t i = 0; i < custom_fronts.num_stored; i++) {
+    for (uint16_t i = 0; i < custom_fronts.count; i++) {
         if (frontable_index >= MAX_CACHED_FRONTABLES) break;
 
-        Frontable* custom_front = custom_fronts.frontables[i];
+        Frontable f = custom_fronts.data[i];
 
         frontables_to_store[frontable_index] = (CompressedFrontable) {
-            .hash = custom_front->hash,
-            .packed_data = custom_front->packed_data,
+            .hash = frontables.f_hash[f],
+            .packed_data = frontables.f_hash[f],
             .pronoun_index = 0,
             .group_bit_field = 0
         };
         string_safe_copy(
             frontables_to_store[frontable_index].name,
-            custom_front->name,
+            frontable_get_name(&frontables, f),
             COMPRESSED_NAME_LENGTH
         );
 
@@ -306,30 +339,32 @@ static void store_frontables(char* pronoun_map) {
     }
 
     // convert members into compressed frontables
-    for (uint16_t i = 0; i < members.num_stored; i++) {
+    for (uint16_t i = 0; i < members.count; i++) {
         if (frontable_index >= MAX_CACHED_FRONTABLES) break;
 
-        Frontable* member = members.frontables[i];
+        Frontable f = members.data[i];
+        const char* f_pronouns = frontable_get_pronouns(&frontables, f);
 
         // find index of pronouns, pronoun_index counts the
         //   number of stored pronouns at this point
         uint8_t pronoun_index = 0;
         for (uint16_t j = 0; j < MAX_CACHED_PRONOUNS; j++) {
-            if (string_start_same(member->pronouns, pronoun_map + (j * (COMPRESSED_PRONOUNS_LENGTH)))) {
+            const char* map_pronouns = pronoun_map + (j * COMPRESSED_PRONOUNS_LENGTH);
+            if (string_start_same(f_pronouns, map_pronouns)) {
                 pronoun_index = j + 1;
                 break;
             }
         }
 
         frontables_to_store[frontable_index] = (CompressedFrontable) {
-            .hash = member->hash,
-            .packed_data = member->packed_data,
+            .hash = frontables.f_hash[f],
+            .packed_data = frontables.f_packed_data[f],
             .pronoun_index = pronoun_index,
-            .group_bit_field = member->group_bit_field
+            .group_bit_field = frontables.f_group_bit_field[f],
         };
         string_safe_copy(
             frontables_to_store[frontable_index].name,
-            member->name,
+            frontable_get_name(&frontables, f),
             COMPRESSED_NAME_LENGTH
         );
 
@@ -363,26 +398,16 @@ static void store_groups() {
 
     // convert cached groups into compressed groups
     uint16_t group_index = 0;
-    for (uint16_t i = 0; i < groups.num_stored; i++) {
+    for (Group g = 0; g < groups.count; g++) {
         if (group_index >= MAX_CACHED_GROUPS) break;
 
-        Group* group = groups.groups[i];
-
-        int16_t parent_index = -1;
-        for (uint16_t j = 0; j < groups.num_stored; j++) {
-            Group* parent = groups.groups[j];
-            if (i != j && group->parent == parent) {
-                parent_index = j;
-            }
-        }
-
         groups_to_store[group_index] = (CompressedGroup) {
-            .color = group->color.argb,
-            .parent_index = (uint8_t)(parent_index + 1)
+            .color_argb = groups.g_color[g].argb,
+            .parent_index = (uint8_t)(groups.g_parent[g] + 1)
         };
         string_safe_copy(
             groups_to_store[group_index].name,
-            group->name,
+            group_get_name(&groups, g),
             COMPRESSED_NAME_LENGTH
         );
 
@@ -409,7 +434,7 @@ static void store_groups() {
     free(groups_to_store);
 }
 
-static void load_frontables(char* pronoun_map) {
+static void load_frontables(const char* pronoun_map) {
     CompressedFrontable* cached_frontables = (CompressedFrontable*)malloc(
         sizeof(CompressedFrontable) * MAX_CACHED_FRONTABLES
     );
@@ -433,45 +458,42 @@ static void load_frontables(char* pronoun_map) {
 
     // load frontables from stored compressed data
     for (int32_t i = 0; i < num_frontables; i++) {
-        CompressedFrontable* cached = &cached_frontables[i];
+        const CompressedFrontable* cached = &cached_frontables[i];
 
-        Frontable* f = frontable_create(
-            cached->hash,
-            cached->name,
-            NULL,
-            false,
-            GColorBlack
-        );
-
-        f->packed_data = cached->packed_data;
-        f->group_bit_field = cached->group_bit_field;
-        // TODO: cache time started fronting too
-        f->time_started_fronting = 0;
-
+        char pronouns[FRONTABLE_PRONOUNS_LENGTH] = "";
         if (cached->pronoun_index > 0) {
             uint16_t index = cached->pronoun_index - 1;
             string_safe_copy(
-                f->pronouns,
+                pronouns,
                 &pronoun_map[index * (COMPRESSED_PRONOUNS_LENGTH)],
                 FRONTABLE_PRONOUNS_LENGTH
             );
         }
 
-        cache_add_frontable(f);
-        if (frontable_get_is_fronting(f)) {
-            cache_add_current_fronter(f->hash, f->time_started_fronting);
+        FrontableData data = (FrontableData) {
+            .name = cached->name,
+            .pronouns = pronouns,
+            .hash = cached->hash,
+            .group_bit_field = cached->group_bit_field,
+            // TODO: cache time started fronting too
+            .time_started_fronting = 0,
+            .packed_data = cached->packed_data,
+        };
+
+        Frontable f = cache_add_frontable(&data);
+        if (frontable_get_is_fronting(&frontables, f)) {
+            cache_add_current_fronter(frontables.f_hash[f], 0);
         }
     }
 
     // re-iterate to assign frontables to groups
-    for (uint16_t i = 0; i < members.num_stored; i++) {
-        Frontable* member = members.frontables[i];
+    for (uint16_t i = 0; i < members.count; i++) {
+        Frontable f = members.data[i];
+        uint32_t group_bit_field = frontables.f_group_bit_field[f];
 
-        for (uint16_t j = 0; j < groups.num_stored; j++) {
-            Group* group = groups.groups[j];
-
-            if (((member->group_bit_field >> j) & 1) != 0) {
-                frontable_list_add(member, group->frontables);
+        for (uint16_t g = 0; g < groups.count; g++) {
+            if (((group_bit_field >> g) & 1) != 0) {
+                index_list_add(&groups.g_frontables[g], f);
             }
         }
     }
@@ -505,23 +527,13 @@ static void load_groups() {
     for (int32_t i = 0; i < num_groups; i++) {
         CompressedGroup* cached = &cached_groups[i];
 
-        Group* g = group_create(
-            cached->name,
-            (GColor) {.argb = cached->color},
-            NULL
-        );
+        GroupData data = (GroupData) {
+            .name = cached->name,
+            .color = {cached->color_argb},
+            .parent_idx = cached->parent_index,
+        };
 
-        cache_add_group(g);
-    }
-
-    // assign parent pointers
-    for (int32_t i = 0; i < num_groups; i++) {
-        CompressedGroup* cached = &cached_groups[i];
-        Group* group = groups.groups[i];
-
-        if (cached->parent_index > 0) {
-            group->parent = groups.groups[cached->parent_index - 1];
-        }
+        cache_add_group(&data);
     }
 
     free(cached_groups);
@@ -599,26 +611,36 @@ void cache_persist_print_footprint() {
     APP_LOG(APP_LOG_LEVEL_INFO, "  TOTAL FOOTPRINT: %lu b", (uint32_t)(total_size));
 }
 
+void frontable_cache_init() {
+    // create systems
+    frontable_system_create(FRONTABLE_SYSTEM_MAX_FRONTABLES, &frontables);
+    group_system_create(GROUP_SYSTEM_MAX_GROUPS, &groups);
+    frontable_system_create(FRONTABLE_QUEUE_SIZE, &frontable_queue);
+    group_system_create(GROUP_QUEUE_SIZE, &group_queue);
+
+    index_list_create(&members);
+    index_list_create(&custom_fronts);
+    index_list_create(&current_fronters);
+
+    current_fronter_queue = malloc(sizeof(CurrentFrontData) * CURRENT_FRONTER_QUEUE_SIZE);
+    current_fronter_queue_count = 0;
+}
+
 void frontable_cache_deinit() {
     cache_clear_current_fronters();
     cache_clear_frontables();
     cache_clear_groups();
 
-    if (frontable_queue != NULL) {
-        free(frontable_queue);
-        frontable_queue = NULL;
-    }
-    frontable_queue_count = 0;
+    frontable_system_destroy(&frontables);
+    group_system_destroy(&groups);
+    frontable_system_destroy(&frontable_queue);
+    group_system_destroy(&group_queue);
 
-    if (group_queue != NULL) {
-        free(group_queue);
-        group_queue = NULL;
-    }
-    group_queue_count = 0;
+    index_list_destroy(&members);
+    index_list_destroy(&custom_fronts);
+    index_list_destroy(&current_fronters);
 
-    if (current_fronter_queue != NULL) {
-        free(current_fronter_queue);
-        current_fronter_queue = NULL;
-    }
+    free(current_fronter_queue);
+    current_fronter_queue = NULL;
     current_fronter_queue_count = 0;
 }

@@ -1,14 +1,24 @@
 #include "frontable_menu.h"
+#include "../data/frontable_cache.h"
 #include "../messaging/messaging.h"
+#include "../tools/string_tools.h"
 
 #define TREE_MAX_CHILD_COUNT 64
 
 struct GroupTreeNode;
 typedef struct GroupTreeNode {
-    Group* group;
+    // group data
+    Group g; // not always set, could be GROUP_INVALID for a custom group
+    char name[GROUP_NAME_LENGTH];
+    const IndexList* frontables;
+    GColor color;
+
+    // tree data
     struct GroupTreeNode* parent;
     struct GroupTreeNode* children[TREE_MAX_CHILD_COUNT];
     uint16_t num_children;
+
+    // menu
     FrontableMenu* menu;
 } GroupTreeNode;
 
@@ -26,7 +36,7 @@ struct FrontableMenu {
 
     GroupTreeNode group_node;
 
-    uint32_t selected_frontable_hash;
+    Frontable selected_f;
     GColor highlight_color;
 
     uint16_t index_on_load;
@@ -37,18 +47,18 @@ struct FrontableMenu {
 static void update_selected_highlight(FrontableMenu* menu, uint16_t index) {
     GColor color = settings_get_global_accent();
 
-    FrontableList* frontables = menu->group_node.group->frontables;
+    const IndexList* frontables = frontable_menu_get_frontables(menu);
 
     if (settings_get()->member_color_highlight) {
         if (index < menu->group_node.num_children) {
             // try to get color of selected group first
-            color = menu->group_node.children[index]->group->color;
-        } else if (frontables->num_stored > 0) {
+            color = menu->group_node.children[index]->color;
+        } else if (frontables->count > 0) {
             // otherwise try to get color of selected frontable
             int16_t i = index - menu->group_node.num_children;
-            if (i >= 0 && i < frontables->num_stored) {
-                Frontable* f = frontables->frontables[i];
-                color = frontable_get_color(f);
+            if (i >= 0 && i < frontables->count) {
+                Frontable f = frontables->data[i];
+                color = frontable_get_color(cache_get_frontables(), f);
             }
         }
     }
@@ -87,8 +97,8 @@ static void window_push_recursive(FrontableMenu* menu, Window* root_limit) {
 
 static uint16_t get_num_rows(MenuLayer* layer, uint16_t section_index, void* context) {
     FrontableMenu* menu = (FrontableMenu*)context;
-    FrontableList* frontables = menu->group_node.group->frontables;
-    return frontables->num_stored + menu->group_node.num_children;
+    const IndexList* frontables = frontable_menu_get_frontables(menu);
+    return frontables->count + menu->group_node.num_children;
 }
 
 static int16_t get_cell_height(MenuLayer* menu_layer, MenuIndex* cell_index, void* context) {
@@ -114,20 +124,22 @@ static uint16_t get_num_sections(MenuLayer* menu_layer, void* context) {
 static void draw_row(GContext* ctx, const Layer* cell_layer, MenuIndex* cell_index, void* context) {
     FrontableMenu* menu = (FrontableMenu*)context;
 
-    Group* group = NULL;
-    Frontable* frontable = NULL;
+    Group g = GROUP_INVALID;
+    Frontable f = FRONTABLE_INVALID;
 
     if (cell_index->row < menu->group_node.num_children) {
-        group = menu->group_node.children[cell_index->row]->group;
+        // set group id if selected index is a group
+        g = menu->group_node.children[cell_index->row]->g;
     } else {
+        // otherwise set the selected frontable by indexing into the current group
         int16_t i = cell_index->row - menu->group_node.num_children;
-        FrontableList* frontables = menu->group_node.group->frontables;
-        if (i >= 0 && i < frontables->num_stored) {
-            frontable = frontables->frontables[i];
+        const IndexList* frontables = menu->group_node.frontables;
+        if (i >= 0 && i < frontables->count) {
+            f = frontables->data[i];
         }
     }
 
-    menu->callbacks.draw_row(menu, ctx, cell_layer, frontable, group);
+    menu->callbacks.draw_row(menu, ctx, cell_layer, f, g);
 }
 
 static void selection_changed(MenuLayer* layer, MenuIndex new_index, MenuIndex old_index, void* context) {
@@ -138,12 +150,12 @@ static void selection_changed(MenuLayer* layer, MenuIndex new_index, MenuIndex o
     }
 
     menu->index_on_load = new_index.row;
-    menu->selected_frontable_hash = 0;
+    menu->selected_f = FRONTABLE_INVALID;
 
     int16_t i = new_index.row - menu->group_node.num_children;
-    FrontableList* frontables = menu->group_node.group->frontables;
-    if (i >= 0 && i < frontables->num_stored) {
-        menu->selected_frontable_hash = frontables->frontables[i]->hash;
+    const IndexList* frontables = frontable_menu_get_frontables(menu);
+    if (i >= 0 && i < frontables->count) {
+        menu->selected_f = frontables->data[i];
     }
 }
 
@@ -153,7 +165,7 @@ static void status_bar_update_proc(Layer* layer, GContext* ctx) {
 
     GColor bg = settings_get()->background_color;
     if (settings_get()->group_title_accent) {
-        bg = menu->group_node.group->color;
+        bg = menu->group_node.color;
     }
 
     graphics_context_set_fill_color(ctx, bg);
@@ -217,7 +229,10 @@ static void menu_layer_setup(FrontableMenu* menu) {
     menu->status_bar_text = text_layer_create(status_bar_text_bounds);
     text_layer_set_font(menu->status_bar_text, fonts_get_system_font(FONT_KEY_GOTHIC_14));
     text_layer_set_text_alignment(menu->status_bar_text, GTextAlignmentCenter);
-    text_layer_set_text(menu->status_bar_text, menu->group_node.group->name);
+    text_layer_set_text(
+        menu->status_bar_text,
+        menu->group_node.name
+    );
 
     layer_add_child(menu->status_bar_layer, text_layer_get_layer(menu->status_bar_text));
     layer_add_child(root_layer, menu->status_bar_layer);
@@ -227,18 +242,18 @@ static void menu_layer_setup(FrontableMenu* menu) {
 
 static void action_set_as_front(ActionMenu* action_menu, const ActionMenuItem* action, void* context) {
     FrontableMenu* menu = (FrontableMenu*)context;
-    messaging_set_as_front(menu->selected_frontable_hash);
+    messaging_set_as_front(menu->selected_f);
     window_pop_recursive(menu, true, true);
 }
 
 static void action_add_to_front(ActionMenu* action_menu, const ActionMenuItem* action, void* context) {
     FrontableMenu* menu = (FrontableMenu*)context;
-    messaging_add_to_front(menu->selected_frontable_hash);
+    messaging_add_to_front(menu->selected_f);
 }
 
 static void action_remove_from_front(ActionMenu* action_menu, const ActionMenuItem* action, void* context) {
     FrontableMenu* menu = (FrontableMenu*)context;
-    messaging_remove_from_front(menu->selected_frontable_hash);
+    messaging_remove_from_front(menu->selected_f);
 }
 
 static void action_menu_setup(FrontableMenu* menu) {
@@ -485,10 +500,12 @@ void frontable_menu_draw_cell_custom(
     }
 }
 
-static void select_frontable(FrontableMenu* menu, Frontable* frontable) {
+static void select_frontable(FrontableMenu* menu, Frontable f) {
+    const FrontableSystem* fs = cache_get_frontables();
+
     // make accent be the color of the frontable, and change it
     //   if it matches the color of the background
-    GColor action_menu_accent = frontable_get_color(frontable);
+    GColor action_menu_accent = frontable_get_color(fs, f);
     if ((action_menu_accent.argb & 0b00111111) == 0) {
         action_menu_accent = GColorDarkGray;
     }
@@ -500,14 +517,14 @@ static void select_frontable(FrontableMenu* menu, Frontable* frontable) {
     );
 
     // change popup root level depending on if frontable is fronting or not
-    if (frontable_get_is_fronting(frontable)) {
+    if (frontable_get_is_fronting(fs, f)) {
         menu->action_menu_config.root_level = menu->fronting_action_level;
     } else {
         menu->action_menu_config.root_level = menu->non_fronting_action_level;
     }
 
     // change selected frontable and open menu itself
-    menu->selected_frontable_hash = frontable->hash;
+    menu->selected_f = f;
     action_menu_open(&menu->action_menu_config);
 }
 
@@ -516,10 +533,9 @@ static void select_group(FrontableMenu* menu, GroupTreeNode* node) {
 }
 
 void frontable_menu_select(FrontableMenu* menu, MenuIndex* cell_index) {
-    if (
-        menu->group_node.group->frontables->num_stored <= 0 &&
-        menu->group_node.num_children <= 0
-    ) {
+    const IndexList* frontables = frontable_menu_get_frontables(menu);
+
+    if (frontables->count <= 0 && menu->group_node.num_children == 0) {
         return;
     }
 
@@ -528,7 +544,7 @@ void frontable_menu_select(FrontableMenu* menu, MenuIndex* cell_index) {
         select_group(menu, node);
     } else {
         uint16_t i = cell_index->row - menu->group_node.num_children;
-        Frontable* f = menu->group_node.group->frontables->frontables[i];
+        Frontable f = frontables->data[i];
         select_frontable(menu, f);
     }
 }
@@ -555,7 +571,7 @@ void frontable_menu_update_colors(FrontableMenu* menu) {
     if (menu->status_bar_text != NULL) {
         GColor bg = settings_get()->background_color;
         if (settings_get()->group_title_accent) {
-            bg = menu->group_node.group->color;
+            bg = menu->group_node.color;
         }
 
         GColor fg = gcolor_legible_over(bg);
@@ -602,7 +618,10 @@ static void add_child_group(GroupTreeNode* parent, GroupTreeNode* child) {
     parent->num_children++;
 }
 
-FrontableMenu* frontable_menu_create(MemberMenuCallbacks callbacks, Group* group) {
+FrontableMenu* frontable_menu_create(
+    MemberMenuCallbacks callbacks,
+    FrontableMenuGroupData group_data
+) {
     // create window and set up handlers
     Window* window = window_create();
     window_set_window_handlers(
@@ -619,13 +638,29 @@ FrontableMenu* frontable_menu_create(MemberMenuCallbacks callbacks, Group* group
         .window = window,
         .callbacks = callbacks,
         .group_node = {
-            .group = group,
-            .menu = menu,
+            .g = group_data.g,
+            .frontables = group_data.frontables,
+            .color = group_data.color,
+
             .num_children = 0,
             .children = {NULL},
-            .parent = NULL
-        }
+            .parent = NULL,
+
+            .menu = menu,
+        },
     };
+    string_safe_copy(menu->group_node.name, group_data.name, GROUP_NAME_LENGTH);
+
+    if (group_data.g != GROUP_INVALID) {
+        const GroupSystem* gs = cache_get_groups();
+        menu->group_node.frontables = &gs->g_frontables[group_data.g];
+        string_safe_copy(
+            menu->group_node.name,
+            group_get_name(gs, group_data.g),
+            GROUP_NAME_LENGTH
+        );
+        menu->group_node.color = gs->g_color[group_data.g];
+    }
 
     // set user data of windows to be the related frontable menu pointer
     window_set_user_data(window, menu);
@@ -658,12 +693,12 @@ void frontable_menu_window_pop_to_root(FrontableMenu* menu, bool animated) {
     window_pop_recursive(menu, false, animated);
 }
 
-FrontableList* frontable_menu_get_frontables(FrontableMenu* menu) {
-    return menu->group_node.group->frontables;
+const IndexList* frontable_menu_get_frontables(FrontableMenu* menu) {
+    return menu->group_node.frontables;
 }
 
-void frontable_menu_set_frontables(FrontableMenu* menu, FrontableList* frontables) {
-    menu->group_node.group->frontables = frontables;
+void frontable_menu_set_frontables(FrontableMenu* menu, const IndexList* frontables) {
+    menu->group_node.frontables = frontables;
 }
 
 void frontable_menu_set_parent(FrontableMenu* menu, FrontableMenu* parent) {
@@ -691,6 +726,10 @@ GColor frontable_menu_get_current_highlight_color(FrontableMenu* menu) {
     return menu->highlight_color;
 }
 
+void frontable_menu_set_group_color(FrontableMenu* menu, GColor color) {
+    menu->group_node.color = color;
+}
+
 void frontable_menu_set_selected_index(FrontableMenu* menu, uint16_t index) {
     menu->index_on_load = index;
     if (menu->menu_layer != NULL) {
@@ -707,7 +746,7 @@ void frontable_menu_clamp_selected_index(FrontableMenu* menu) {
     if (menu->menu_layer == NULL) return;
 
     MenuIndex i = menu_layer_get_selected_index(menu->menu_layer);
-    uint16_t num_frontables = menu->group_node.group->frontables->num_stored;
+    uint16_t num_frontables = frontable_menu_get_frontables(menu)->count;
     uint16_t num_groups = menu->group_node.num_children;
     if (i.row > 0 && i.row >= num_frontables + num_groups) {
         i.row = num_frontables + num_groups - 1;
@@ -721,5 +760,5 @@ void frontable_menu_clamp_selected_index(FrontableMenu* menu) {
 }
 
 const char* frontable_menu_get_name(FrontableMenu* menu) {
-    return menu->group_node.group->name;
+    return menu->group_node.name;
 }

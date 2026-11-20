@@ -4,9 +4,9 @@
 #include "frontable_menu.h"
 #include <pebble.h>
 
-static Group root_group;
 static FrontableMenu* root_menu = NULL;
-static FrontableList* hidden_root_list = NULL;
+// index list of frontables that belong to no groups
+static IndexList hidden_root_index_list;
 
 static FrontableMenu** menus = NULL;
 static uint16_t num_groups = 0;
@@ -24,22 +24,28 @@ static void select(MenuLayer* menu_layer, MenuIndex* cell_index, void* context) 
     frontable_menu_select(menu, cell_index);
 }
 
-static void draw_cell(FrontableMenu* menu, GContext* ctx, const Layer* cell_layer, Frontable* selected_frontable, Group* selected_group) {
+static void draw_cell(FrontableMenu* menu, GContext* ctx, const Layer* cell_layer, Frontable selected_f, Group selected_g) {
     bool compact = settings_get()->compact_member_list;
     bool show_pronouns = settings_get()->show_pronouns;
 
-    char* name = NULL;
-    char* pronouns = NULL;
+    const char* name = NULL;
+    const char* pronouns = NULL;
     GColor color = GColorBlack;
 
-    if (selected_group != NULL) {
-        name = selected_group->name;
-        color = selected_group->color;
-    } else if (selected_frontable != NULL) {
-        color = frontable_get_color(selected_frontable);
-        name = selected_frontable->name;
-        if (selected_frontable->pronouns[0] != '\0') {
-            pronouns = selected_frontable->pronouns;
+    if (selected_g != GROUP_INVALID) {
+        const GroupSystem* gs = cache_get_groups();
+
+        name = group_get_name(gs, selected_g);
+        color = gs->g_color[selected_g];
+    } else if (selected_f != FRONTABLE_INVALID) {
+        const FrontableSystem* fs = cache_get_frontables();
+
+        color = frontable_get_color(fs, selected_f);
+        name = frontable_get_name(fs, selected_f);
+
+        const char* f_pronouns = frontable_get_pronouns(fs, selected_f);
+        if (f_pronouns[0] != '\0') {
+            pronouns = f_pronouns;
         }
     }
 
@@ -55,16 +61,7 @@ static void draw_cell(FrontableMenu* menu, GContext* ctx, const Layer* cell_laye
 }
 
 static void root_init() {
-    hidden_root_list = frontable_list_create();
-
-    root_group.color = settings_get()->background_color;
-    strcpy(root_group.name, "Members");
-    root_group.parent = NULL;
-    if (settings_get()->hide_members_in_root && settings_get()->show_groups) {
-        root_group.frontables = hidden_root_list;
-    } else {
-        root_group.frontables = cache_get_members();
-    }
+    index_list_create(&hidden_root_index_list);
 
     MemberMenuCallbacks callbacks = {
         .draw_row = draw_cell,
@@ -73,7 +70,25 @@ static void root_init() {
         .window_unload = NULL
     };
 
-    root_menu = frontable_menu_create(callbacks, &root_group);
+    FrontableMenuGroupData group_data = {
+        .g = GROUP_INVALID,
+        .name = "Members",
+        .color = settings_get()->background_color,
+    };
+    // group_data.frontables = cache_get_members_list();
+    if (settings_get()->hide_members_in_root && settings_get()->show_groups) {
+        group_data.frontables = &hidden_root_index_list;
+    } else {
+        group_data.frontables = cache_get_members_list();
+    }
+
+    root_menu = frontable_menu_create(callbacks, group_data);
+}
+
+static void root_deinit() {
+    index_list_destroy(&hidden_root_index_list);
+    frontable_menu_destroy(root_menu);
+    root_menu = NULL;
 }
 
 static void groups_init() {
@@ -84,9 +99,6 @@ static void groups_init() {
         root_initialized = true;
     }
 
-    GroupCollection* group_collection = cache_get_groups();
-    num_groups = group_collection->num_stored;
-
     MemberMenuCallbacks callbacks = {
         .draw_row = draw_cell,
         .select = select,
@@ -94,30 +106,36 @@ static void groups_init() {
         .window_unload = NULL
     };
 
-    // create menus with null parent pointers
+    const GroupSystem* gs = cache_get_groups();
+    num_groups = gs->count;
+
+    // create menu array and populate with menu pointers
     menus = (FrontableMenu**)malloc(sizeof(FrontableMenu*) * num_groups);
-    for (uint16_t i = 0; i < num_groups; i++) {
-        Group* group = group_collection->groups[i];
-        if (group->parent == NULL) group->parent = &root_group;
-        menus[i] = frontable_menu_create(callbacks, group);
+    for (Group g = 0; g < num_groups; g++) {
+        FrontableMenuGroupData group_data = {
+            .g = g,
+            .name = group_get_name(gs, g),
+            .color = gs->g_color[g],
+            .frontables = &gs->g_frontables[g],
+        };
+
+        menus[g] = frontable_menu_create(callbacks, group_data);
     }
 
-    // re-iterate to search for and set parent menus
-    for (uint16_t i = 0; i < num_groups; i++) {
-        Group* group = group_collection->groups[i];
+    // re-iterate to set parent menu pointers
+    for (Group g = 0; g < num_groups; g++) {
         FrontableMenu* parent = root_menu;
 
-        for (uint16_t j = 0; j < num_groups; j++) {
-            if (group->parent == &root_group) {
-                break;
-            }
-
-            if (i != j && group->parent == group_collection->groups[j]) {
-                parent = menus[j];
-            }
+        if (gs->g_parent[g] != GROUP_INVALID) {
+            parent = menus[gs->g_parent[g]];
+            printf(
+                "parent to %s identified: %s",
+                group_get_name(gs, g),
+                group_get_name(gs, gs->g_parent[g])
+            );
         }
 
-        frontable_menu_set_parent(menus[i], parent);
+        frontable_menu_set_parent(menus[g], parent);
     }
 }
 
@@ -135,9 +153,7 @@ static void groups_deinit() {
         frontable_menu_clear_children(root_menu);
     }
 
-    if (hidden_root_list != NULL) {
-        frontable_list_clear(hidden_root_list);
-    }
+    index_list_clear(&hidden_root_index_list);
 
     num_groups = 0;
 }
@@ -158,10 +174,7 @@ void members_menu_push() {
 
 void members_menu_deinit() {
     if (root_initialized) {
-        frontable_list_destroy(hidden_root_list);
-        hidden_root_list = NULL;
-        frontable_menu_destroy(root_menu);
-        root_menu = NULL;
+        root_deinit();
         root_initialized = false;
     }
 
@@ -172,8 +185,8 @@ void members_menu_deinit() {
 }
 
 void members_menu_update_colors() {
-    root_group.color = settings_get()->background_color;
     if (root_initialized && groups_initialized) {
+        frontable_menu_set_group_color(root_menu, settings_get()->background_color);
         frontable_menu_update_colors(root_menu);
         for (uint16_t i = 0; i < num_groups; i++) {
             frontable_menu_update_colors(menus[i]);
@@ -241,9 +254,9 @@ void members_menu_create_groups() {
     }
 
     if (settings_get()->hide_members_in_root && settings_get()->show_groups) {
-        root_group.frontables = hidden_root_list;
+        frontable_menu_set_frontables(root_menu, &hidden_root_index_list);
     } else {
-        root_group.frontables = cache_get_members();
+        frontable_menu_set_frontables(root_menu, cache_get_members_list());
     }
 
     // find group again and push it back to the stack (if it exists)
@@ -279,29 +292,28 @@ void members_menu_create_groups() {
 void members_menu_refresh_groupless_members() {
     APP_LOG(APP_LOG_LEVEL_INFO, "Searching for groupless members...");
 
-    if (hidden_root_list != NULL) {
-        frontable_list_clear(hidden_root_list);
-    }
+    index_list_clear(&hidden_root_index_list);
 
-    GroupCollection* group_collection = cache_get_groups();
-    FrontableList* members = cache_get_members();
+    const GroupSystem* gs = cache_get_groups();
+    const FrontableSystem* fs = cache_get_frontables();
+    const IndexList* members = cache_get_members_list();
 
-    for (uint16_t i = 0; i < members->num_stored; i++) {
-        Frontable* member = members->frontables[i];
+    for (uint16_t i = 0; i < members->count; i++) {
+        Frontable m = members->data[i];
         bool in_group = false;
 
         // for each member, search every single group for itself
-        for (uint16_t j = 0; j < group_collection->num_stored; j++) {
-            Group* group = group_collection->groups[j];
-            if (frontable_list_contains(group->frontables, member)) {
-                in_group = true;
-                break;
-            }
+        for (Group g = 0; g < gs->count; g++) {
+            in_group |= index_list_contains(&gs->g_frontables[g], m);
         }
 
         if (!in_group) {
-            APP_LOG(APP_LOG_LEVEL_INFO, "Groupless member %s found!", member->name);
-            frontable_list_add(member, hidden_root_list);
+            APP_LOG(
+                APP_LOG_LEVEL_INFO,
+                "Groupless member %s found!",
+                frontable_get_name(fs, m)
+            );
+            index_list_add(&hidden_root_index_list, m);
         }
     }
 

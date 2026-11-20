@@ -167,29 +167,38 @@ static bool handle_api_frontables(DictionaryIterator* iter) {
         for (int32_t i = 0; i < batch_size; i++) {
             uint32_t hash = uint32_from_byte_arr(hash_byte_arr + (i * sizeof(uint32_t)));
             uint32_t bitfield = uint32_from_byte_arr(group_bits_byte_arr + (i * sizeof(uint32_t)));
-            // uint32_t bitfield_one = uint32_from_byte_arr(group_bits_byte_arr + ((i * 2) * sizeof(uint32_t)));
-            // uint32_t bitfield_two = uint32_from_byte_arr(group_bits_byte_arr + ((i * 2 + 1) * sizeof(uint32_t)));
             uint8_t is_custom = is_custom_byte_arr[i];
             uint8_t color = color_byte_arr[i];
 
-            Frontable* f = frontable_create(
-                hash,
-                names[i],
-                pronouns[i],
-                is_custom,
-                (GColor) {.argb = color}
-            );
-            f->group_bit_field = bitfield;
-            // f->group_bit_field = (uint64_t)bitfield_one | ((uint64_t)bitfield_two << 32);
+            FrontableData data = (FrontableData) {
+                .name = names[i],
+                .pronouns = pronouns[i],
+                .hash = hash,
+                .group_bit_field = bitfield,
+                .time_started_fronting = 0,
+                .packed_data = frontable_make_packed_data(
+                    false,
+                    is_custom,
+                    (GColor) {.argb = color}
+                ),
+            };
 
-            cache_queue_add_frontable(f);
+            Frontable f = cache_queue_add_frontable(&data);
             recieved_frontables = true;
+
+            if (f == FRONTABLE_INVALID) {
+                APP_LOG(
+                    APP_LOG_LEVEL_ERROR,
+                    "ERROR: queue-adding frontable '%s' failed!",
+                    names[i]
+                );
+            }
 
             frontable_counter++;
             APP_LOG(
                 APP_LOG_LEVEL_DEBUG,
                 "Recieved frontable '%s'! Index: %d/%d",
-                f->name,
+                names[i],
                 frontable_counter,
                 total_frontables
             );
@@ -291,13 +300,10 @@ static bool handle_api_current_fronts(DictionaryIterator* iter) {
 
 // returns whether or not data has finished sending
 static bool handle_api_groups(DictionaryIterator* iter) {
-    static uint8_t parent_index_arr[GROUP_LIST_MAX_COUNT];
-    static int32_t parent_index_counter = 0;
-
     // using regular ints here so APP_LOG printf doesn't yell at me lol
     static int group_counter = 0;
     static int total_groups = 0;
-    static Group** groups_to_set = NULL;
+    // static GroupData* groups_to_set = NULL;
 
     Tuple* num_total_groups = dict_find(iter, MESSAGE_KEY_NumTotalGroups);
     if (num_total_groups != NULL) {
@@ -310,10 +316,10 @@ static bool handle_api_groups(DictionaryIterator* iter) {
             total_groups
         );
 
-        groups_to_set = malloc(sizeof(Group*) * total_groups);
+        // groups_to_set = malloc(sizeof(GroupData) * total_groups);
 
-        memset(parent_index_arr, 0, sizeof(uint8_t) * total_groups);
-        parent_index_counter = 0;
+        // memset(parent_index_arr, 0, sizeof(uint8_t) * total_groups);
+        // parent_index_counter = 0;
 
         groups_being_sent = true;
     }
@@ -341,57 +347,35 @@ static bool handle_api_groups(DictionaryIterator* iter) {
 
         // create groups!
         for (int32_t i = 0; i < batch_size; i++) {
-            Group* group = group_create(
-                names[i],
-                (GColor) {.argb = color_byte_arr[i]},
-                NULL
-            );
+            GroupData data = (GroupData) {
+                .name = names[i],
+                .color = (GColor) {.argb = color_byte_arr[i]},
+                .parent_idx = ((Group)parent_indices[i] - 1)
+            };
 
-            groups_to_set[group_counter] = group;
+            cache_queue_add_group(&data);
+
             recieved_groups = true;
 
             group_counter++;
             APP_LOG(
                 APP_LOG_LEVEL_DEBUG,
                 "Recieved group '%s'! Index: %d/%d",
-                group->name,
+                names[i],
                 group_counter,
                 total_groups
             );
         }
 
-        // copy indices into array so we can iterate later!
-        memcpy(
-            &parent_index_arr[parent_index_counter],
-            parent_indices,
-            sizeof(uint8_t) * (uint32_t)batch_size
-        );
-        parent_index_counter += batch_size;
-
         string_array_free(names, names_length);
     }
 
     if (group_counter >= total_groups && recieved_groups) {
-        // re-iterate to assign group parent pointers, then add groups to queue
-        for (uint16_t i = 0; i < group_counter; i++) {
-            // subtract 1 from index so we can know when no parent exists
-            //   (while still allowing 255 other options for the uint8)
-            int16_t index = (int16_t)parent_index_arr[i] - 1;
-            if (index >= 0) {
-                groups_to_set[i]->parent = groups_to_set[index];
-            }
+        APP_LOG(APP_LOG_LEVEL_INFO, "All groups recieved!");
 
-            cache_queue_add_group(groups_to_set[i]);
-        }
-
-        free(groups_to_set);
-        groups_to_set = NULL;
         total_groups = 0;
         group_counter = 0;
 
-        parent_index_counter = 0;
-
-        APP_LOG(APP_LOG_LEVEL_INFO, "All groups recieved!");
         return true;
 
     } else if (!recieved_groups) {
@@ -574,16 +558,25 @@ static void bool_message(const uint32_t key, bool value) {
     }
 }
 
-void messaging_add_to_front(uint32_t frontable_hash) {
-    front_message(frontable_hash, MESSAGE_KEY_AddFrontRequest);
+void messaging_add_to_front(Frontable f) {
+    front_message(
+        cache_get_frontables()->f_hash[f],
+        MESSAGE_KEY_AddFrontRequest
+    );
 }
 
-void messaging_set_as_front(uint32_t frontable_hash) {
-    front_message(frontable_hash, MESSAGE_KEY_SetFrontRequest);
+void messaging_set_as_front(Frontable f) {
+    front_message(
+        cache_get_frontables()->f_hash[f],
+        MESSAGE_KEY_SetFrontRequest
+    );
 }
 
-void messaging_remove_from_front(uint32_t frontable_hash) {
-    front_message(frontable_hash, MESSAGE_KEY_RemoveFrontRequest);
+void messaging_remove_from_front(Frontable f) {
+    front_message(
+        cache_get_frontables()->f_hash[f],
+        MESSAGE_KEY_RemoveFrontRequest
+    );
 }
 
 void messaging_fetch_data() {

@@ -1,12 +1,11 @@
 #include "config.h"
 #include "../data/frontable_cache.h"
+#include "../data/persist_keys.h"
 #include "../menus/current_fronters_menu.h"
 #include "../menus/custom_fronts_menu.h"
 #include "../menus/main_menu.h"
 #include "../menus/members_menu.h"
 #include "../menus/settings_menu.h"
-
-#define SETTINGS_KEY 1
 
 static ClaySettings settings;
 
@@ -44,12 +43,14 @@ static void apply(bool update_colors) {
 }
 
 GColor settings_get_global_accent() {
-    Frontable* first_fronter = cache_get_first_fronter();
-
+    Frontable first_fronter = cache_get_first_fronter();
     GColor color;
 
-    if (settings.global_fronter_accent && first_fronter != NULL) {
-        color = frontable_get_color(first_fronter);
+    if (settings.global_fronter_accent && first_fronter != FRONTABLE_INVALID) {
+        color = frontable_get_color(
+            cache_get_frontables(),
+            first_fronter
+        );
     } else {
         color = settings.accent_color;
     }

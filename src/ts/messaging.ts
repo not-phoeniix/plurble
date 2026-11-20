@@ -2,22 +2,22 @@ import { AppMessageDesc, Frontable, FrontEntry, Group, Member } from "./types";
 import * as utils from "./utils";
 
 //! NOTE: make sure these match up with the #defines in 
-//!   frontable.h & group.h <3
+//!   frontable_system.h & group_system.h <3
 const FRONTABLES_PER_MESSAGE = 32;
 const CURRENT_FRONTS_PER_MESSAGE = 16;
 const GROUPS_PER_MESSAGE = 32;
 const FRONTABLE_NAME_LENGTH = 32;
 const FRONTABLE_PRONOUNS_LENGTH = 16;
 const GROUP_NAME_LENGTH = 32;
-const FRONTABLES_MAX_COUNT = 200;
-const GROUP_LIST_MAX_COUNT = 32;
+const FRONTABLE_SYSTEM_MAX_FRONTABLES = 200;
+const GROUP_SYSTEM_MAX_GROUPS = 32;
 // const FRONTABLES_MAX_COUNT = 128;
 // const GROUP_LIST_MAX_COUNT = 64;
 const DELIMETER = ';';
 const DEFAULT_COLOR = "#000000";
 
 function assembleFrontableMessages(frontables: Frontable[], groups: Group[]) {
-    const numFrontables = Math.min(frontables.length, FRONTABLES_MAX_COUNT);
+    const numFrontables = Math.min(frontables.length, FRONTABLE_SYSTEM_MAX_FRONTABLES);
     const numMessages = Math.ceil(numFrontables / FRONTABLES_PER_MESSAGE);
 
     const messages: AppMessageDesc[] = [];
@@ -63,8 +63,8 @@ function assembleFrontableMessages(frontables: Frontable[], groups: Group[]) {
 
             // make and store bit fields dynamically
             //   (hardcoding 32 bit integers here)
-            const numBitFields = Math.ceil(GROUP_LIST_MAX_COUNT / 32);
-            const groupCount = Math.min(groups.length, GROUP_LIST_MAX_COUNT);
+            const numBitFields = Math.ceil(GROUP_SYSTEM_MAX_GROUPS / 32);
+            const groupCount = Math.min(groups.length, GROUP_SYSTEM_MAX_GROUPS);
             for (let i = 0; i < numBitFields; i++) {
                 let bitField = 0;
 
@@ -111,7 +111,7 @@ function assembleFrontableMessages(frontables: Frontable[], groups: Group[]) {
 }
 
 function assembleGroupMessages(groups: Group[]) {
-    const numGroups = Math.min(groups.length, GROUP_LIST_MAX_COUNT);
+    const numGroups = Math.min(groups.length, GROUP_SYSTEM_MAX_GROUPS);
     const numMessages = Math.ceil(numGroups / GROUPS_PER_MESSAGE);
 
     const groupsOriginal: Group[] = JSON.parse(JSON.stringify(groups));
@@ -183,7 +183,7 @@ function assembleGroupMessages(groups: Group[]) {
 }
 
 function assembleCurrentFrontMessages(currentFronters: FrontEntry[]) {
-    const numFronters = Math.min(currentFronters.length, FRONTABLES_MAX_COUNT);
+    const numFronters = Math.min(currentFronters.length, FRONTABLE_SYSTEM_MAX_FRONTABLES);
     const numMessages = Math.ceil(numFronters / CURRENT_FRONTS_PER_MESSAGE);
 
     const messages: AppMessageDesc[] = [];

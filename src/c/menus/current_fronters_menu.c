@@ -6,7 +6,6 @@
 
 static FrontableMenu* menu = NULL;
 static TextLayer* text_layer = NULL;
-static Group group;
 static bool empty = false;
 
 static void tick_handler(struct tm* tick_time, TimeUnits units_changed) {
@@ -21,13 +20,15 @@ static void draw_row(
     FrontableMenu* menu,
     GContext* ctx,
     const Layer* cell_layer,
-    Frontable* selected_frontable,
-    Group* selected_group
+    Frontable selected_f,
+    Group selected_g
 ) {
-    if (selected_frontable == NULL) {
+    if (selected_f == FRONTABLE_INVALID) {
         return;
     }
 
+    const FrontableSystem* fs = cache_get_frontables();
+    uint32_t time_started_fronting = fs->f_time_started_fronting[selected_f];
     bool compact = settings_get()->compact_member_list;
     bool show_time = settings_get()->show_time_fronting;
 
@@ -36,8 +37,7 @@ static void draw_row(
 
     // HH:MM:SS
     char time_fronting_str[16] = {'\0'};
-
-    uint32_t diff = time_now - selected_frontable->time_started_fronting;
+    uint32_t diff = time_now - time_started_fronting;
     uint32_t hours = diff / 60 / 60;
     uint32_t minutes = (diff - (hours * 60 * 60)) / 60;
     uint32_t seconds = (diff - (minutes * 60) - (hours * 60 * 60));
@@ -50,17 +50,17 @@ static void draw_row(
         seconds
     );
 
-    char* bl_text = NULL;
-    if (frontable_get_is_custom(selected_frontable)) {
+    const char* bl_text = NULL;
+    if (frontable_get_is_custom(fs, selected_f)) {
         if (settings_get()->custom_front_text[0] != '\0') {
             bl_text = settings_get()->custom_front_text;
         }
     } else if (settings_get()->show_pronouns) {
-        bl_text = selected_frontable->pronouns;
+        bl_text = frontable_get_pronouns(fs, selected_f);
     }
 
     // placeholder "..." for when time hasn't loaded yet
-    if (selected_frontable->time_started_fronting == 0) {
+    if (time_started_fronting == 0) {
         strncpy(time_fronting_str, "...", sizeof(time_fronting_str));
     }
 
@@ -68,10 +68,10 @@ static void draw_row(
         menu,
         ctx,
         cell_layer,
-        selected_frontable->name,
+        frontable_get_name(fs, selected_f),
         !compact ? bl_text : NULL,
         (!compact && show_time) ? time_fronting_str : NULL,
-        frontable_get_color(selected_frontable)
+        frontable_get_color(fs, selected_f)
     );
 }
 
@@ -99,7 +99,7 @@ static void window_load(Window* window) {
     text_layer_set_text_color(text_layer, gcolor_legible_over(settings_get()->background_color));
     text_layer_set_text_alignment(text_layer, GTextAlignmentCenter);
 
-    if (cache_get_current_fronters()->num_stored <= 0) {
+    if (cache_get_current_fronters_list()->count <= 0) {
         layer_add_child(root_layer, text_layer_get_layer(text_layer));
         empty = true;
     } else {
@@ -127,11 +127,14 @@ void current_fronters_menu_push() {
             .window_unload = window_unload
         };
 
-        group.color = settings_get()->background_color;
-        group.frontables = cache_get_current_fronters();
-        strcpy(group.name, "Fronters");
-        group.parent = NULL;
-        menu = frontable_menu_create(callbacks, &group);
+        FrontableMenuGroupData group_data = {
+            .g = GROUP_INVALID,
+            .name = "Fronters",
+            .color = settings_get()->background_color,
+            .frontables = cache_get_current_fronters_list(),
+        };
+
+        menu = frontable_menu_create(callbacks, group_data);
     }
 
     current_fronters_menu_update_is_empty();
@@ -146,9 +149,8 @@ void current_fronters_menu_deinit() {
 }
 
 void current_fronters_menu_update_colors() {
-    group.color = settings_get()->background_color;
-
     if (menu != NULL) {
+        frontable_menu_set_group_color(menu, settings_get()->background_color);
         frontable_menu_update_colors(menu);
         frontable_menu_clamp_selected_index(menu);
     }
@@ -165,7 +167,7 @@ void current_fronters_menu_update_is_empty() {
         return;
     }
 
-    bool current_is_empty = cache_get_first_fronter() == NULL;
+    bool current_is_empty = cache_get_first_fronter() == FRONTABLE_INVALID;
 
     // don't update any states if the empty flag is
     //   already the same as the desired state

@@ -1,7 +1,6 @@
 #include "main_menu.h"
 #include "../data/config.h"
 #include "../data/frontable_cache.h"
-#include "../frontables/frontable_list.h"
 #include "current_fronters_menu.h"
 #include "custom_fronts_menu.h"
 #include "members_menu.h"
@@ -136,6 +135,7 @@ static void window_load() {
     layer_set_update_proc(status_bar_layer, status_bar_update_proc);
 
     status_bar_text_layer = text_layer_create(status_bar_text_bounds);
+    // TODO: set status bar text to a bigger font on bigger watches
     text_layer_set_font(status_bar_text_layer, fonts_get_system_font(FONT_KEY_GOTHIC_14));
     text_layer_set_text_alignment(status_bar_text_layer, GTextAlignmentCenter);
     text_layer_set_text(status_bar_text_layer, status_bar_text);
@@ -212,7 +212,7 @@ void main_menu_mark_fronters_loaded() {
 
     current_fronters_loaded = true;
 
-    bool cf_hidden_now = cache_get_custom_fronts()->size == 0;
+    bool cf_hidden_now = cache_get_custom_fronts_list()->count == 0;
     // rebuild main menu if custom front hidden status changes
     if (cf_hidden_now != custom_fronts_hidden) {
         custom_fronts_hidden = cf_hidden_now;
@@ -227,19 +227,22 @@ void main_menu_mark_fronters_loaded() {
 void main_menu_update_fronters_subtitle() {
     static char s_subtitle[64] = {'\0'};
 
-    FrontableList* current_fronters = cache_get_current_fronters();
-    if (current_fronters->num_stored == 0) {
+    const FrontableSystem* fs = cache_get_frontables();
+    const IndexList* current_fronters = cache_get_current_fronters_list();
+
+    if (current_fronters->count == 0) {
         strncpy(s_subtitle, "no one is fronting", sizeof(s_subtitle));
     } else {
         strncpy(s_subtitle, "", sizeof(s_subtitle));
 
         int32_t remaining_length = sizeof(s_subtitle) - 1;
-        for (uint16_t i = 0; i < current_fronters->num_stored; i++) {
+        for (uint16_t i = 0; i < current_fronters->count; i++) {
             // we check for 2 since the separator length is 2
             if (remaining_length <= 2) break;
 
-            Frontable* f = current_fronters->frontables[i];
-            uint16_t len = strlen(f->name);
+            Frontable f = current_fronters->data[i];
+            const char* f_name = frontable_get_name(fs, f);
+            uint16_t len = strlen(f_name);
 
             // add comma separator for iterations past the first one
             if (i != 0) {
@@ -247,7 +250,7 @@ void main_menu_update_fronters_subtitle() {
                 len += 2;
             }
 
-            strncat(s_subtitle, f->name, remaining_length);
+            strncat(s_subtitle, f_name, remaining_length);
 
             remaining_length -= len;
         }
