@@ -39,6 +39,8 @@ Frontable frontable_system_add_frontable_copy(
     Frontable src_f
 );
 void frontable_system_clear(FrontableSystem* system);
+FrontableData frontable_get_data(const FrontableSystem* system, Frontable f);
+void frontable_set_data(FrontableSystem* system, Frontable f, const FrontableData* data);
 const char* frontable_get_name(const FrontableSystem* system, Frontable f);
 const char* frontable_get_pronouns(const FrontableSystem* system, Frontable f);
 bool frontable_get_is_fronting(const FrontableSystem* system, Frontable f);

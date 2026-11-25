@@ -1,6 +1,10 @@
 #include "frontable_system.h"
 #include "../tools/string_tools.h"
 
+#define PACKED_DATA_COLOR_MASK 0b00111111
+#define PACKED_DATA_IS_FRONTING_MASK 0b10000000
+#define PACKED_DATA_IS_CUSTOM_MASK 0b01000000
+
 void frontable_system_create(uint16_t max_size, FrontableSystem* out_fs) {
     out_fs->max_size = max_size;
     out_fs->count = 0;
@@ -31,6 +35,44 @@ Frontable frontable_system_add_frontable(FrontableSystem* system, const Frontabl
 
     Frontable f = system->count++;
 
+    frontable_set_data(system, f, data);
+
+    return f;
+}
+
+Frontable frontable_system_add_frontable_copy(
+    FrontableSystem* dest_sys,
+    const FrontableSystem* src_sys,
+    Frontable src_f
+) {
+    if (dest_sys->count >= dest_sys->max_size) {
+        return FRONTABLE_INVALID;
+    }
+
+    Frontable f = dest_sys->count++;
+
+    FrontableData data = frontable_get_data(src_sys, src_f);
+    frontable_set_data(dest_sys, f, &data);
+
+    return f;
+}
+
+void frontable_system_clear(FrontableSystem* system) {
+    system->count = 0;
+}
+
+FrontableData frontable_get_data(const FrontableSystem* system, Frontable f) {
+    return (FrontableData) {
+        .name = frontable_get_name(system, f),
+        .pronouns = frontable_get_pronouns(system, f),
+        .hash = system->f_hash[f],
+        .group_bit_field = system->f_group_bit_field[f],
+        .time_started_fronting = system->f_time_started_fronting[f],
+        .packed_data = system->f_packed_data[f],
+    };
+}
+
+void frontable_set_data(FrontableSystem* system, Frontable f, const FrontableData* data) {
     // copy strings
     string_safe_copy(
         &system->f_name[f * FRONTABLE_NAME_LENGTH],
@@ -48,42 +90,6 @@ Frontable frontable_system_add_frontable(FrontableSystem* system, const Frontabl
     system->f_group_bit_field[f] = data->group_bit_field;
     system->f_time_started_fronting[f] = data->time_started_fronting;
     system->f_packed_data[f] = data->packed_data;
-
-    return f;
-}
-
-Frontable frontable_system_add_frontable_copy(
-    FrontableSystem* dest_sys,
-    const FrontableSystem* src_sys,
-    Frontable src_f
-) {
-    if (dest_sys->count >= dest_sys->max_size) {
-        return FRONTABLE_INVALID;
-    }
-
-    Frontable f = dest_sys->count++;
-
-    strncpy(
-        &dest_sys->f_name[f * FRONTABLE_NAME_LENGTH],
-        &src_sys->f_name[src_f * FRONTABLE_NAME_LENGTH],
-        FRONTABLE_NAME_LENGTH
-    );
-    strncpy(
-        &dest_sys->f_pronouns[f * FRONTABLE_PRONOUNS_LENGTH],
-        &src_sys->f_pronouns[src_f * FRONTABLE_PRONOUNS_LENGTH],
-        FRONTABLE_PRONOUNS_LENGTH
-    );
-
-    dest_sys->f_hash[f] = src_sys->f_hash[src_f];
-    dest_sys->f_group_bit_field[f] = src_sys->f_group_bit_field[src_f];
-    dest_sys->f_time_started_fronting[f] = src_sys->f_time_started_fronting[src_f];
-    dest_sys->f_packed_data[f] = src_sys->f_packed_data[src_f];
-
-    return f;
-}
-
-void frontable_system_clear(FrontableSystem* system) {
-    system->count = 0;
 }
 
 const char* frontable_get_name(const FrontableSystem* system, Frontable f) {
@@ -95,12 +101,12 @@ const char* frontable_get_pronouns(const FrontableSystem* system, Frontable f) {
 }
 
 bool frontable_get_is_fronting(const FrontableSystem* system, Frontable f) {
-    return frontable_packed_data_get_is_fronting(system->f_time_started_fronting[f]);
+    return frontable_packed_data_get_is_fronting(system->f_packed_data[f]);
 }
 
 void frontable_set_is_fronting(FrontableSystem* system, Frontable f, bool fronting) {
     if (frontable_get_is_fronting(system, f) != fronting) {
-        system->f_packed_data[f] ^= 0b10000000;
+        system->f_packed_data[f] ^= PACKED_DATA_IS_FRONTING_MASK;
     }
 }
 
@@ -114,23 +120,22 @@ GColor frontable_get_color(const FrontableSystem* system, Frontable f) {
 
 uint8_t frontable_make_packed_data(bool fronting, bool is_custom, GColor color) {
     uint8_t packed_data = 0;
-    packed_data |= (0b10000000 * fronting);
-    packed_data |= (0b01000000 * is_custom);
-    packed_data |= (0b00111111 & color.argb);
+    packed_data |= (PACKED_DATA_IS_FRONTING_MASK * fronting);
+    packed_data |= (PACKED_DATA_IS_CUSTOM_MASK * is_custom);
+    packed_data |= (PACKED_DATA_COLOR_MASK & color.argb);
     return packed_data;
 }
 
 bool frontable_packed_data_get_is_custom(uint8_t packed_data) {
-    return (packed_data & 0b01000000) != 0;
+    return (packed_data & PACKED_DATA_IS_CUSTOM_MASK) != 0;
 }
 
 bool frontable_packed_data_get_is_fronting(uint8_t packed_data) {
-    return (packed_data & 0b10000000) != 0;
+    return (packed_data & PACKED_DATA_IS_FRONTING_MASK) != 0;
 }
 
 GColor frontable_packed_data_get_color(uint8_t packed_data) {
-    static const uint8_t MASK = 0b00111111;
     return (GColor) {
-        .argb = ~MASK | (packed_data & MASK)
+        .argb = ~PACKED_DATA_COLOR_MASK | (packed_data & PACKED_DATA_COLOR_MASK)
     };
 }

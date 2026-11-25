@@ -72,6 +72,30 @@ Group group_system_add_group_copy(
     return g;
 }
 
+GroupData group_get_data(const GroupSystem* system, Group g) {
+    return (GroupData) {
+        .name = group_get_name(system, g),
+        .color = system->g_color[g],
+        .parent_idx = system->g_parent[g],
+        .frontables = &system->g_frontables[g],
+    };
+}
+
+void group_set_data(GroupSystem* system, Group g, const GroupData* data) {
+    string_safe_copy(
+        &system->g_name[g * GROUP_NAME_LENGTH],
+        data->name,
+        GROUP_NAME_LENGTH
+    );
+    system->g_color[g] = data->color;
+    system->g_parent[g] = data->parent_idx;
+    if (data->frontables != NULL) {
+        index_list_duplicate(&system->g_frontables[g], data->frontables);
+    } else {
+        index_list_clear(&system->g_frontables[g]);
+    }
+}
+
 void group_system_clear(GroupSystem* system) {
     system->count = 0;
 }

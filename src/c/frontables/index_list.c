@@ -23,8 +23,13 @@ void index_list_duplicate(IndexList* dest, const IndexList* src) {
 
     dest->count = src->count;
     dest->max_size = src->max_size;
+    if (dest->max_size == 0) {
+        dest->max_size = 4;
+    }
     dest->data = malloc(sizeof(uint16_t) * dest->max_size);
-    memcpy(dest->data, src->data, sizeof(uint16_t) * src->count);
+    if (src->data != NULL) {
+        memcpy(dest->data, src->data, sizeof(uint16_t) * src->count);
+    }
 }
 
 void index_list_destroy(IndexList* list) {

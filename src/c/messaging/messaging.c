@@ -113,9 +113,8 @@ static uint32_t uint32_from_byte_arr(uint8_t* start) {
 
 // returns whether or not data has finished sending
 static bool handle_api_frontables(DictionaryIterator* iter) {
-    // using regular ints here so APP_LOG printf doesn't yell at me lol
-    static int frontable_counter = 0;
-    static int total_frontables = 0;
+    static uint16_t frontable_counter = 0;
+    static uint16_t total_frontables = 0;
 
     Tuple* num_total_frontables = dict_find(iter, MESSAGE_KEY_NumTotalFrontables);
     if (num_total_frontables != NULL) {
@@ -124,7 +123,7 @@ static bool handle_api_frontables(DictionaryIterator* iter) {
 
         APP_LOG(
             APP_LOG_LEVEL_INFO,
-            "Identified start of frontable message sequence, expected total transfer count: %d",
+            "Identified start of frontable message sequence, expected total transfer count: %u",
             total_frontables
         );
 
@@ -183,21 +182,14 @@ static bool handle_api_frontables(DictionaryIterator* iter) {
                 ),
             };
 
-            Frontable f = cache_queue_add_frontable(&data);
+            // Frontable f = cache_queue_add_frontable(&data);
+            cache_replace_frontable(&data, frontable_counter);
             recieved_frontables = true;
-
-            if (f == FRONTABLE_INVALID) {
-                APP_LOG(
-                    APP_LOG_LEVEL_ERROR,
-                    "ERROR: queue-adding frontable '%s' failed!",
-                    names[i]
-                );
-            }
 
             frontable_counter++;
             APP_LOG(
                 APP_LOG_LEVEL_DEBUG,
-                "Recieved frontable '%s'! Index: %d/%d",
+                "Recieved frontable '%s'! Index: %u/%u",
                 names[i],
                 frontable_counter,
                 total_frontables
@@ -210,6 +202,8 @@ static bool handle_api_frontables(DictionaryIterator* iter) {
 
     if (frontable_counter >= total_frontables && recieved_frontables) {
         APP_LOG(APP_LOG_LEVEL_INFO, "All frontables recieved!");
+
+        cache_set_frontable_count(total_frontables);
 
         total_frontables = 0;
         frontable_counter = 0;
@@ -303,7 +297,6 @@ static bool handle_api_groups(DictionaryIterator* iter) {
     // using regular ints here so APP_LOG printf doesn't yell at me lol
     static int group_counter = 0;
     static int total_groups = 0;
-    // static GroupData* groups_to_set = NULL;
 
     Tuple* num_total_groups = dict_find(iter, MESSAGE_KEY_NumTotalGroups);
     if (num_total_groups != NULL) {
@@ -315,11 +308,6 @@ static bool handle_api_groups(DictionaryIterator* iter) {
             "Identified start of group message sequence, expected total transfer count: %d",
             total_groups
         );
-
-        // groups_to_set = malloc(sizeof(GroupData) * total_groups);
-
-        // memset(parent_index_arr, 0, sizeof(uint8_t) * total_groups);
-        // parent_index_counter = 0;
 
         groups_being_sent = true;
     }
@@ -353,7 +341,8 @@ static bool handle_api_groups(DictionaryIterator* iter) {
                 .parent_idx = ((Group)parent_indices[i] - 1)
             };
 
-            cache_queue_add_group(&data);
+            // cache_queue_add_group(&data);
+            cache_replace_group(&data, group_counter);
 
             recieved_groups = true;
 
@@ -372,6 +361,8 @@ static bool handle_api_groups(DictionaryIterator* iter) {
 
     if (group_counter >= total_groups && recieved_groups) {
         APP_LOG(APP_LOG_LEVEL_INFO, "All groups recieved!");
+
+        cache_set_group_count(total_groups);
 
         total_groups = 0;
         group_counter = 0;
@@ -392,10 +383,9 @@ static bool handle_api_groups(DictionaryIterator* iter) {
     return false;
 }
 
-static void flush_cache_groups_and_frontables() {
+static void update_cached_groups_and_frontables() {
     members_menu_remove_groups();
-    cache_queue_flush_groups();
-    cache_queue_flush_frontables();
+    cache_update_group_frontable_lists();
     members_menu_create_groups();
 
     members_menu_refresh_groupless_members();
@@ -437,7 +427,7 @@ static void handle_api_inbox(DictionaryIterator* iter, ClaySettings* settings, b
             APP_LOG(APP_LOG_LEVEL_INFO, "Member && group && current_front messages dirty, flushing cache and updating app data!");
 
             printf("free memory on heap before flush: %lu", (uint32_t)heap_bytes_free());
-            flush_cache_groups_and_frontables();
+            update_cached_groups_and_frontables();
             flush_cache_current_fronters();
 
             *update_colors = true;

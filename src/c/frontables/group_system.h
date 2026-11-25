@@ -25,6 +25,7 @@ typedef struct {
     const char* name;
     GColor color;
     Group parent_idx;
+    const IndexList* frontables;
 } GroupData;
 
 void group_system_create(uint16_t max_size, GroupSystem* out_gs);
@@ -35,5 +36,7 @@ Group group_system_add_group_copy(
     const GroupSystem* src_sys,
     Group src_g
 );
+GroupData group_get_data(const GroupSystem* system, Group g);
+void group_set_data(GroupSystem* system, Group g, const GroupData* data);
 void group_system_clear(GroupSystem* system);
 const char* group_get_name(const GroupSystem* system, Group g);
