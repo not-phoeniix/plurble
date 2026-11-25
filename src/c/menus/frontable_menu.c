@@ -1,6 +1,7 @@
 #include "frontable_menu.h"
 #include "../data/frontable_cache.h"
 #include "../messaging/messaging.h"
+#include "../prefs.h"
 #include "../tools/string_tools.h"
 
 #define TREE_MAX_CHILD_COUNT 64
@@ -215,7 +216,7 @@ static void menu_layer_setup(FrontableMenu* menu) {
     status_bar_bounds.size.h = STATUS_BAR_LAYER_HEIGHT;
 
     GRect status_bar_text_bounds = status_bar_bounds;
-    status_bar_text_bounds.size.h = 14;
+    status_bar_text_bounds.size.h = PLURBLE_FONT_KEY_STATUS_BAR_HEIGHT;
     grect_align(&status_bar_text_bounds, &status_bar_bounds, GAlignCenter, false);
 
 #if !defined(PBL_ROUND)
@@ -227,7 +228,7 @@ static void menu_layer_setup(FrontableMenu* menu) {
     layer_set_update_proc(menu->status_bar_layer, status_bar_update_proc);
 
     menu->status_bar_text = text_layer_create(status_bar_text_bounds);
-    text_layer_set_font(menu->status_bar_text, fonts_get_system_font(FONT_KEY_GOTHIC_14));
+    text_layer_set_font(menu->status_bar_text, fonts_get_system_font(PLURBLE_FONT_KEY_STATUS_BAR));
     text_layer_set_text_alignment(menu->status_bar_text, GTextAlignmentCenter);
     text_layer_set_text(
         menu->status_bar_text,
@@ -348,24 +349,14 @@ void frontable_menu_draw_cell_custom(
 
     // ~~~ DRAW CODE ~~~
 
-    // text parameters
-    static const char* NAME_FONT = FONT_KEY_GOTHIC_24_BOLD;
-    static const char* SUBTITLE_FONT = FONT_KEY_GOTHIC_18;
-#ifdef PBL_PLATFORM_EMERY
-    static const uint16_t PADDING = 10;
-#else
-    static const uint16_t PADDING = 5;
-#endif
-    static const uint16_t TEXT_SEPARATION = 1;
-
     // text sizes ...
 
     // limit text to our padded bounds
-    GRect padded_bounds = grect_inset(bounds, GEdgeInsets1(PADDING));
+    GRect padded_bounds = grect_inset(bounds, GEdgeInsets1(PLURBLE_TEXT_PADDING));
 
     GSize main_size = graphics_text_layout_get_content_size(
         main_text,
-        fonts_get_system_font(NAME_FONT),
+        fonts_get_system_font(PLURBLE_FONT_KEY_MAIN),
         padded_bounds,
         GTextOverflowModeTrailingEllipsis,
         PBL_IF_ROUND_ELSE(GTextAlignmentCenter, GTextAlignmentLeft)
@@ -376,7 +367,7 @@ void frontable_menu_draw_cell_custom(
     if (bottom_right_text != NULL) {
         bottom_right_size = graphics_text_layout_get_content_size(
             bottom_right_text,
-            fonts_get_system_font(SUBTITLE_FONT),
+            fonts_get_system_font(PLURBLE_FONT_KEY_SUBTITLE),
             padded_bounds,
             GTextOverflowModeTrailingEllipsis,
             GTextAlignmentCenter
@@ -387,7 +378,7 @@ void frontable_menu_draw_cell_custom(
     if (bottom_left_text != NULL) {
         bottom_left_size = graphics_text_layout_get_content_size(
             bottom_left_text,
-            fonts_get_system_font(SUBTITLE_FONT),
+            fonts_get_system_font(PLURBLE_FONT_KEY_SUBTITLE),
             padded_bounds,
             GTextOverflowModeTrailingEllipsis,
             GTextAlignmentCenter
@@ -401,8 +392,8 @@ void frontable_menu_draw_cell_custom(
     uint16_t bl_actual_height = bottom_left_size.h * 3 / 4;
     uint16_t br_actual_height = bottom_right_size.h * 3 / 4;
     bool space_for_subtitles =
-        (bl_actual_height + main_actual_height + (TEXT_SEPARATION * 2) <= padded_bounds.size.h) &&
-        (br_actual_height + main_actual_height + (TEXT_SEPARATION * 2) <= padded_bounds.size.h);
+        (bl_actual_height + main_actual_height + (PLURBLE_TEXT_SEPARATION_VERT * 2) <= padded_bounds.size.h) &&
+        (br_actual_height + main_actual_height + (PLURBLE_TEXT_SEPARATION_VERT * 2) <= padded_bounds.size.h);
     bool draw_bl = bottom_left_text != NULL && space_for_subtitles;
     bool draw_br = bottom_right_text != NULL && space_for_subtitles;
 
@@ -428,14 +419,12 @@ void frontable_menu_draw_cell_custom(
         bottom_right_box.origin.y = middle - (bottom_right_size.h / 4);
 
         // separate text
-        main_box.origin.y -= TEXT_SEPARATION;
-        bottom_left_box.origin.y += TEXT_SEPARATION;
-        bottom_right_box.origin.y += TEXT_SEPARATION;
+        main_box.origin.y -= PLURBLE_TEXT_SEPARATION_VERT;
+        bottom_left_box.origin.y += PLURBLE_TEXT_SEPARATION_VERT;
+        bottom_right_box.origin.y += PLURBLE_TEXT_SEPARATION_VERT;
     }
 
 #ifdef PBL_ROUND
-    static const uint16_t HORIZ_SEPARATION = 3;
-
     // align the subtitle boxes for round watches
     if (draw_bl && !draw_br) {
         bottom_left_box.size.w = padded_bounds.size.w;
@@ -451,8 +440,8 @@ void frontable_menu_draw_cell_custom(
         bottom_right_box.origin.x = combined_start_x + bottom_left_box.size.w;
 
         // separate draw boxes a little if both are drawn
-        bottom_left_box.origin.x -= HORIZ_SEPARATION;
-        bottom_right_box.origin.x += HORIZ_SEPARATION;
+        bottom_left_box.origin.x -= PLURBLE_TEXT_SEPARATION_HORIZ;
+        bottom_right_box.origin.x += PLURBLE_TEXT_SEPARATION_HORIZ;
     }
 #endif
 
@@ -460,7 +449,7 @@ void frontable_menu_draw_cell_custom(
     graphics_draw_text(
         ctx,
         main_text,
-        fonts_get_system_font(NAME_FONT),
+        fonts_get_system_font(PLURBLE_FONT_KEY_MAIN),
         main_box,
         GTextOverflowModeTrailingEllipsis,
         PBL_IF_ROUND_ELSE(GTextAlignmentCenter, GTextAlignmentLeft),
@@ -470,7 +459,7 @@ void frontable_menu_draw_cell_custom(
         graphics_draw_text(
             ctx,
             bottom_left_text,
-            fonts_get_system_font(SUBTITLE_FONT),
+            fonts_get_system_font(PLURBLE_FONT_KEY_SUBTITLE),
             bottom_left_box,
             GTextOverflowModeTrailingEllipsis,
             // PBL_IF_ROUND_ELSE(
@@ -486,7 +475,7 @@ void frontable_menu_draw_cell_custom(
         graphics_draw_text(
             ctx,
             bottom_right_text,
-            fonts_get_system_font(SUBTITLE_FONT),
+            fonts_get_system_font(PLURBLE_FONT_KEY_SUBTITLE),
             bottom_right_box,
             GTextOverflowModeTrailingEllipsis,
             // PBL_IF_ROUND_ELSE(

@@ -1,6 +1,7 @@
 #include "main_menu.h"
 #include "../data/config.h"
 #include "../data/frontable_cache.h"
+#include "../prefs.h"
 #include "current_fronters_menu.h"
 #include "custom_fronts_menu.h"
 #include "members_menu.h"
@@ -123,7 +124,7 @@ static void window_load() {
     status_bar_bounds.size.h = STATUS_BAR_LAYER_HEIGHT;
 
     GRect status_bar_text_bounds = status_bar_bounds;
-    status_bar_text_bounds.size.h = 14;
+    status_bar_text_bounds.size.h = PLURBLE_FONT_KEY_STATUS_BAR_HEIGHT;
     grect_align(&status_bar_text_bounds, &status_bar_bounds, GAlignCenter, false);
 
 #if !defined(PBL_ROUND)
@@ -135,8 +136,7 @@ static void window_load() {
     layer_set_update_proc(status_bar_layer, status_bar_update_proc);
 
     status_bar_text_layer = text_layer_create(status_bar_text_bounds);
-    // TODO: set status bar text to a bigger font on bigger watches
-    text_layer_set_font(status_bar_text_layer, fonts_get_system_font(FONT_KEY_GOTHIC_14));
+    text_layer_set_font(status_bar_text_layer, fonts_get_system_font(PLURBLE_FONT_KEY_STATUS_BAR));
     text_layer_set_text_alignment(status_bar_text_layer, GTextAlignmentCenter);
     text_layer_set_text(status_bar_text_layer, status_bar_text);
 

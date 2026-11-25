@@ -1,5 +1,6 @@
 #include "current_fronters_menu.h"
 #include "../data/frontable_cache.h"
+#include "../prefs.h"
 #include "frontable_menu.h"
 
 static FrontableMenu* menu = NULL;
@@ -91,7 +92,7 @@ static void window_load(Window* window) {
     grect_align(&text_bounds, &bounds, GAlignCenter, false);
 
     text_layer = text_layer_create(text_bounds);
-    text_layer_set_font(text_layer, fonts_get_system_font(FONT_KEY_GOTHIC_24_BOLD));
+    text_layer_set_font(text_layer, fonts_get_system_font(PLURBLE_FONT_KEY_MAIN));
     text_layer_set_text(text_layer, "No one is currently fronting...");
     text_layer_set_background_color(text_layer, settings_get()->background_color);
     text_layer_set_text_color(text_layer, gcolor_legible_over(settings_get()->background_color));

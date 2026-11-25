@@ -1,6 +1,7 @@
 #include "error_menu.h"
 
 #include "../data/config.h"
+#include "../prefs.h"
 #include <pebble.h>
 
 static Window* window = NULL;
@@ -25,7 +26,7 @@ static void draw(Layer* layer, GContext* ctx) {
     graphics_draw_text(
         ctx,
         displayed_text,
-        fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD),
+        fonts_get_system_font(PLURBLE_FONT_KEY_SUBTITLE),
         text_bounds,
         GTextOverflowModeTrailingEllipsis,
         GTextAlignmentCenter,

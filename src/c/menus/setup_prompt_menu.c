@@ -1,5 +1,6 @@
 #include "setup_prompt_menu.h"
 #include "../data/config.h"
+#include "src/c/prefs.h"
 
 static Window* window = NULL;
 static Layer* layer;
@@ -22,7 +23,7 @@ static void draw(Layer* layer, GContext* ctx) {
     graphics_draw_text(
         ctx,
         "setup in phone...",
-        fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD),
+        fonts_get_system_font(PLURBLE_FONT_KEY_SUBTITLE),
         text_bounds,
         GTextOverflowModeTrailingEllipsis,
         GTextAlignmentCenter,
