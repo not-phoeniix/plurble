@@ -3,12 +3,10 @@
 #include "../tools/string_tools.h"
 
 // tweak these to adjust how much memory is allocated
-// #define MAX_CACHED_FRONTABLES 64
 #define MAX_CACHED_FRONTABLES 96
 #define MAX_CACHED_PRONOUNS 16
 #define MAX_CACHED_GROUPS GROUP_SYSTEM_MAX_GROUPS
 #define COMPRESSED_NAME_LENGTH 20
-// #define COMPRESSED_NAME_LENGTH 16
 #define COMPRESSED_PRONOUNS_LENGTH 11
 
 #define FRONTABLE_QUEUE_SIZE FRONTABLE_SYSTEM_MAX_FRONTABLES
@@ -61,12 +59,6 @@ static IndexList custom_fronts;
 static IndexList current_fronters;
 static GroupSystem groups;
 
-// static Frontable** frontable_queue = NULL;
-// static uint16_t frontable_queue_count = 0;
-// static Group** group_queue = NULL;
-// static uint16_t group_queue_count = 0;
-// static FrontableSystem frontable_queue;
-// static GroupSystem group_queue;
 static CurrentFrontData* current_fronter_queue = NULL;
 static uint16_t current_fronter_queue_count = 0;
 
@@ -211,32 +203,6 @@ void cache_update_group_frontable_lists() {
     }
 }
 
-// Frontable cache_queue_add_frontable(const FrontableData* data) {
-//     Frontable f = frontable_system_add_frontable(&frontable_queue, data);
-
-//     if (f == FRONTABLE_INVALID) {
-//         APP_LOG(
-//             APP_LOG_LEVEL_WARNING,
-//             "WARNING: Cannot add to frontable queue, max count has been reached!"
-//         );
-//     }
-
-//     return f;
-// }
-
-// Group cache_queue_add_group(const GroupData* data) {
-//     Group g = group_system_add_group(&group_queue, data);
-
-//     if (g == GROUP_INVALID) {
-//         APP_LOG(
-//             APP_LOG_LEVEL_WARNING,
-//             "WARNING: Cannot add to group queue, max count has been reached!"
-//         );
-//     }
-
-//     return g;
-// }
-
 void cache_queue_add_current_fronter(uint32_t hash, uint32_t start_time) {
     if (current_fronter_queue_count >= CURRENT_FRONTER_QUEUE_SIZE) {
         APP_LOG(
@@ -251,59 +217,6 @@ void cache_queue_add_current_fronter(uint32_t hash, uint32_t start_time) {
         .start_time = start_time
     };
 }
-
-// void cache_queue_flush_frontables() {
-//     // clear previous frontables in main list
-//     cache_clear_frontables();
-
-//     for (Frontable f = 0; f < frontable_queue.count; f++) {
-//         // if current frontable is a member, add it to its groups
-//         if (!frontable_get_is_custom(&frontable_queue, f)) {
-//             for (Group g = 0; g < groups.count; g++) {
-//                 uint32_t group_bit_field = frontable_queue.f_group_bit_field[f];
-
-//                 // check bit field, if flag at that given index is 1
-//                 //   add to the group at that index
-//                 if (((group_bit_field >> g) & 1) != 0) {
-//                     index_list_add(&groups.g_frontables[g], f);
-//                 }
-//             }
-//         }
-
-//         // copy frontable from queue system to actual system
-//         Frontable dest_f = frontable_system_add_frontable_copy(
-//             &frontables,
-//             &frontable_queue,
-//             f
-//         );
-
-//         if (dest_f != FRONTABLE_INVALID) {
-//             if (frontable_get_is_custom(&frontables, dest_f)) {
-//                 index_list_add(&custom_fronts, f);
-//             } else {
-//                 index_list_add(&members, f);
-//             }
-//         } else {
-//             APP_LOG(
-//                 APP_LOG_LEVEL_ERROR,
-//                 "Frontable %s could not be copied from queue to main system!",
-//                 frontable_get_name(&frontable_queue, f)
-//             );
-//         }
-//     }
-
-//     frontable_system_clear(&frontable_queue);
-// }
-
-// void cache_queue_flush_groups() {
-//     cache_clear_groups();
-
-//     for (Group g = 0; g < group_queue.count; g++) {
-//         group_system_add_group_copy(&groups, &group_queue, g);
-//     }
-
-//     group_system_clear(&group_queue);
-// }
 
 void cache_queue_flush_current_fronters() {
     cache_clear_current_fronters();
@@ -637,11 +550,8 @@ void cache_persist_print_footprint() {
 }
 
 void frontable_cache_init() {
-    // create systems
     frontable_system_create(FRONTABLE_SYSTEM_MAX_FRONTABLES, &frontables);
     group_system_create(GROUP_SYSTEM_MAX_GROUPS, &groups);
-    // frontable_system_create(FRONTABLE_QUEUE_SIZE, &frontable_queue);
-    // group_system_create(GROUP_QUEUE_SIZE, &group_queue);
 
     index_list_create(&members);
     index_list_create(&custom_fronts);
@@ -658,8 +568,6 @@ void frontable_cache_deinit() {
 
     frontable_system_destroy(&frontables);
     group_system_destroy(&groups);
-    // frontable_system_destroy(&frontable_queue);
-    // group_system_destroy(&group_queue);
 
     index_list_destroy(&members);
     index_list_destroy(&custom_fronts);

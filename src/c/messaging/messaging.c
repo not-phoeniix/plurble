@@ -182,7 +182,6 @@ static bool handle_api_frontables(DictionaryIterator* iter) {
                 ),
             };
 
-            // Frontable f = cache_queue_add_frontable(&data);
             cache_replace_frontable(&data, frontable_counter);
             recieved_frontables = true;
 
@@ -341,7 +340,6 @@ static bool handle_api_groups(DictionaryIterator* iter) {
                 .parent_idx = ((Group)parent_indices[i] - 1)
             };
 
-            // cache_queue_add_group(&data);
             cache_replace_group(&data, group_counter);
 
             recieved_groups = true;

@@ -7,7 +7,7 @@ typedef uint16_t Frontable;
 #define FRONTABLE_INVALID UINT16_MAX
 #define FRONTABLE_NAME_LENGTH 32
 #define FRONTABLE_PRONOUNS_LENGTH 16
-#define FRONTABLE_SYSTEM_MAX_FRONTABLES 200
+#define FRONTABLE_SYSTEM_MAX_FRONTABLES 400
 
 typedef struct {
     char* f_name;

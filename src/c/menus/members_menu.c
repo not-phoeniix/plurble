@@ -75,7 +75,6 @@ static void root_init() {
         .name = "Members",
         .color = settings_get()->background_color,
     };
-    // group_data.frontables = cache_get_members_list();
     if (settings_get()->hide_members_in_root && settings_get()->show_groups) {
         group_data.frontables = &hidden_root_index_list;
     } else {
