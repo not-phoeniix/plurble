@@ -34,7 +34,10 @@
         "label": "UI Accent Color",
         "allowGray": true,
         "description": "App-wide UI accent color.",
-        "defaultValue": "0xFFAA00"
+        "defaultValue": "0xFFAA00",
+        "capabilities": [
+          "COLOR"
+        ]
       },
       {
         "type": "color",
@@ -42,7 +45,20 @@
         "label": "UI Background Color",
         "allowGray": true,
         "description": "App-wide UI background color.",
-        "defaultValue": "0xFFFFFF"
+        "defaultValue": "0xFFFFFF",
+        "capabilities": [
+          "COLOR"
+        ]
+      },
+      {
+        "type": "toggle",
+        "messageKey": "DarkMode",
+        "label": "Dark Mode",
+        "description": "Inverts app colors for dark background & white accent",
+        "defaultValue": false,
+        "capabilities": [
+          "BW"
+        ]
       },
       {
         "type": "toggle",

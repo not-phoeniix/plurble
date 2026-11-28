@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../frontables/frontable_system.h"
+#include "../prefs.h"
 #include <pebble.h>
 
 typedef struct {

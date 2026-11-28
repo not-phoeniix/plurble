@@ -1,4 +1,5 @@
 #include "current_fronters_menu.h"
+#include "../data/config.h"
 #include "../data/frontable_cache.h"
 #include "../prefs.h"
 #include "frontable_menu.h"
@@ -98,7 +99,7 @@ static void window_load(Window* window) {
     text_layer_set_text_color(text_layer, gcolor_legible_over(settings_get()->background_color));
     text_layer_set_text_alignment(text_layer, GTextAlignmentCenter);
 
-    if (cache_get_current_fronters_list()->count <= 0) {
+    if (cache_get_current_fronters_list()->count == 0) {
         layer_add_child(root_layer, text_layer_get_layer(text_layer));
         empty = true;
     } else {

@@ -1,4 +1,5 @@
 #include "frontable_menu.h"
+#include "../data/config.h"
 #include "../data/frontable_cache.h"
 #include "../messaging/messaging.h"
 #include "../prefs.h"
@@ -111,7 +112,7 @@ static int16_t get_cell_height(MenuLayer* menu_layer, MenuIndex* cell_index, voi
     } else {
         return compact ? 28 : 32;
     }
-#elif defined(PBL_PLATFORM_EMERY)
+#elif defined(PBL_PLATFORM_EMERY) || defined(PBL_PLATFORM_GABBRO)
     return compact ? 32 : 56;
 #else
     return compact ? 28 : 44;
@@ -330,7 +331,7 @@ void frontable_menu_draw_cell_custom(
         // small color label on frontable
         graphics_context_set_fill_color(ctx, tag_color);
         GRect color_tag_bounds = bounds;
-#ifdef PBL_PLATFORM_EMERY
+#if defined(PBL_PLATFORM_EMERY) || defined(PBL_PLATFORM_GABBRO)
         color_tag_bounds.size.w = 6;
 #else
         color_tag_bounds.size.w = 3;
@@ -640,8 +641,8 @@ FrontableMenu* frontable_menu_create(
     };
     string_safe_copy(menu->group_node.name, group_data.name, GROUP_NAME_LENGTH);
 
-    if (group_data.g != GROUP_INVALID) {
-        const GroupSystem* gs = cache_get_groups();
+    const GroupSystem* gs = cache_get_groups();
+    if (group_valid(gs, group_data.g)) {
         menu->group_node.frontables = &gs->g_frontables[group_data.g];
         string_safe_copy(
             menu->group_node.name,

@@ -328,67 +328,72 @@ Pebble.addEventListener("appmessage", async (e) => {
     }
 });
 
-// ignore this error, pebble kit TS doesn't support this event 
-//   in the syntax linting but it works i swear
 Pebble.addEventListener("webviewclosed", async (e: any) => {
     console.log("web view closed :]");
+
+    // exit early if response is missing
+    if (!e.response) {
+        console.warn("WARNING: webview response falsy! Cannot handle webviewclosed event!");
+        return;
+    }
 
     const backend = config.getCurrentBackend();
 
     // TODO: figure out more robust way to validate API keys
     messaging.sendApiKeyIsValid(true);
 
-    if (e.response) {
-        const settingsDict = clay.getSettings(e.response, false);
-
-        // update interval value cache
-        const grabbedInterval: number = settingsDict.FetchInterval.value;
-        if (grabbedInterval) {
-            const intervalMs = grabbedInterval * 1000 * 60 * 60;
-            console.log(`Fetch interval [${grabbedInterval}h/${intervalMs}ms] grabbed from webviewclosed event!`);
-            cache.cacheFetchInterval(intervalMs);
+    type DictType = {
+        [Prop in keyof AppMessageDesc]: {
+            value: AppMessageDesc[Prop],
+            precision?: number,
         }
+    };
+    const settingsDict: DictType = clay.getSettings(e.response, false);
 
-        // update backend cache
-        const grabbedBackend: string = settingsDict.Backend.value;
-        if (grabbedBackend) {
-            cache.cacheBackend(grabbedBackend);
-        }
-
-        // update api key cache
-        const grabbedToken: string = settingsDict.PluralApiKey.value;
-        if (grabbedToken) {
-            cache.clearAllCache();
-
-            console.log(`API token "${grabbedToken.trim()}" grabbed from webviewclosed event!`);
-            cache.cacheApiToken(grabbedToken.trim());
-
-            console.log("Setting up API and socket again after grabbing new token!");
-            await setupApi(backend, grabbedToken);
-
-            const uid = cache.getSystemId();
-            if (uid) {
-                cache.cachePrevFetchTime(Date.now());
-                try {
-                    await fetchAndSendAllData(backend, uid, false);
-                } catch (err) {
-                    console.error(`ERROR: fetchAndSendAllData failed from webviewclosed event! err: "${err}"`);
-                    await messaging.sendErrorMessage("Unknown crash/error!");
-                }
-            } else {
-                console.error("Error, cannot fetch new API data, UID is not cached!");
-            }
-        }
-
-        const msgDict = clay.getSettings(e.response, true);
-
-        console.log(JSON.stringify(msgDict));
-
-        PebbleTS.sendAppMessage(msgDict)
-            .then(() => console.log("sent config data to pebble!"))
-            .catch(err => console.error(`ERROR: failed to send config data to pebble! err --> ${err}`));
-
-    } else {
-        console.warn("WARNING: webview response doesn't exist!");
+    // update interval value cache
+    const grabbedInterval = settingsDict.FetchInterval?.value;
+    if (grabbedInterval) {
+        const intervalMs = grabbedInterval * 1000 * 60 * 60;
+        console.log(`Fetch interval [${grabbedInterval}h/${intervalMs}ms] grabbed from webviewclosed event!`);
+        cache.cacheFetchInterval(intervalMs);
     }
+
+    // update backend cache
+    const grabbedBackend = settingsDict.Backend?.value;
+    if (grabbedBackend) {
+        cache.cacheBackend(grabbedBackend);
+    }
+
+    // update api key cache
+    const grabbedToken = settingsDict.PluralApiKey?.value;
+    if (grabbedToken) {
+        cache.clearAllCache();
+
+        console.log(`API token "${grabbedToken.trim()}" grabbed from webviewclosed event!`);
+        cache.cacheApiToken(grabbedToken.trim());
+
+        console.log("Setting up API and socket again after grabbing new token!");
+        await setupApi(backend, grabbedToken);
+
+        const uid = cache.getSystemId();
+        if (uid) {
+            cache.cachePrevFetchTime(Date.now());
+            try {
+                await fetchAndSendAllData(backend, uid, false);
+            } catch (err) {
+                console.error(`ERROR: fetchAndSendAllData failed from webviewclosed event! err: "${err}"`);
+                await messaging.sendErrorMessage("Unknown crash/error!");
+            }
+        } else {
+            console.error("Error, cannot fetch new API data, UID is not cached!");
+        }
+    }
+
+    const msgDict = clay.getSettings(e.response, true);
+
+    console.log(JSON.stringify(msgDict));
+
+    PebbleTS.sendAppMessage(msgDict)
+        .then(() => console.log("sent config data to pebble!"))
+        .catch(err => console.error(`ERROR: failed to send config data to pebble! err --> ${err}`));
 });

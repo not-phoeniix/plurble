@@ -3,7 +3,6 @@
 #include "../data/frontable_cache.h"
 #include "../menus/members_menu.h"
 #include "../messaging/messaging.h"
-#include "src/c/prefs.h"
 #include <pebble.h>
 
 static Window* window = NULL;

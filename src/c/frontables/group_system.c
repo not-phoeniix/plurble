@@ -1,4 +1,5 @@
 #include "group_system.h"
+#include "../prefs.h"
 #include "../tools/string_tools.h"
 
 void group_system_create(uint16_t max_size, GroupSystem* out_gs) {
@@ -102,4 +103,8 @@ void group_system_clear(GroupSystem* system) {
 
 const char* group_get_name(const GroupSystem* system, Group g) {
     return &system->g_name[g * GROUP_NAME_LENGTH];
+}
+
+bool group_valid(const GroupSystem* system, Group g) {
+    return g != GROUP_INVALID && g < system->count;
 }

@@ -1,6 +1,5 @@
 #include "setup_prompt_menu.h"
 #include "../data/config.h"
-#include "src/c/prefs.h"
 
 static Window* window = NULL;
 static Layer* layer;

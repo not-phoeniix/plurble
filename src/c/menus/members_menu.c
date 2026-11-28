@@ -1,5 +1,7 @@
 #include "members_menu.h"
+#include "../data/config.h"
 #include "../data/frontable_cache.h"
+#include "../prefs.h"
 #include "../tools/string_tools.h"
 #include "frontable_menu.h"
 #include <pebble.h>
@@ -32,17 +34,15 @@ static void draw_cell(FrontableMenu* menu, GContext* ctx, const Layer* cell_laye
     const char* pronouns = NULL;
     GColor color = GColorBlack;
 
-    if (selected_g != GROUP_INVALID) {
-        const GroupSystem* gs = cache_get_groups();
+    const GroupSystem* gs = cache_get_groups();
+    const FrontableSystem* fs = cache_get_frontables();
 
+    if (group_valid(gs, selected_g)) {
         name = group_get_name(gs, selected_g);
         color = gs->g_color[selected_g];
-    } else if (selected_f != FRONTABLE_INVALID) {
-        const FrontableSystem* fs = cache_get_frontables();
-
+    } else if (frontable_valid(fs, selected_f)) {
         color = frontable_get_color(fs, selected_f);
         name = frontable_get_name(fs, selected_f);
-
         const char* f_pronouns = frontable_get_pronouns(fs, selected_f);
         if (f_pronouns[0] != '\0') {
             pronouns = f_pronouns;
@@ -125,12 +125,13 @@ static void groups_init() {
     for (Group g = 0; g < num_groups; g++) {
         FrontableMenu* parent = root_menu;
 
-        if (gs->g_parent[g] != GROUP_INVALID) {
-            parent = menus[gs->g_parent[g]];
+        Group g_parent = gs->g_parent[g];
+        if (group_valid(gs, g_parent)) {
+            parent = menus[g_parent];
             printf(
                 "parent to %s identified: %s",
                 group_get_name(gs, g),
-                group_get_name(gs, gs->g_parent[g])
+                group_get_name(gs, g_parent)
             );
         }
 

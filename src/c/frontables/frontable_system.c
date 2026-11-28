@@ -1,4 +1,5 @@
 #include "frontable_system.h"
+#include "../prefs.h"
 #include "../tools/string_tools.h"
 
 #define PACKED_DATA_COLOR_MASK 0b00111111
@@ -138,4 +139,8 @@ GColor frontable_packed_data_get_color(uint8_t packed_data) {
     return (GColor) {
         .argb = ~PACKED_DATA_COLOR_MASK | (packed_data & PACKED_DATA_COLOR_MASK)
     };
+}
+
+bool frontable_valid(const FrontableSystem* system, Frontable f) {
+    return f != FRONTABLE_INVALID && f < system->count;
 }

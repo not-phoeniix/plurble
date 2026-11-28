@@ -92,26 +92,6 @@ const FrontableSystem* cache_get_frontables() {
     return &frontables;
 }
 
-Frontable cache_add_frontable(const FrontableData* data) {
-    Frontable f = frontable_system_add_frontable(&frontables, data);
-
-    if (f != FRONTABLE_INVALID) {
-        if (frontable_packed_data_get_is_custom(data->packed_data)) {
-            index_list_add(&custom_fronts, f);
-        } else {
-            index_list_add(&members, f);
-        }
-    } else {
-        APP_LOG(
-            APP_LOG_LEVEL_ERROR,
-            "ERROR! Cannot add frontable '%s' to cache, limit has been reached!",
-            data->name
-        );
-    }
-
-    return f;
-}
-
 void cache_replace_frontable(const FrontableData* data, Frontable f) {
     frontable_set_data(&frontables, f, data);
 }
@@ -158,20 +138,6 @@ const GroupSystem* cache_get_groups() {
     return &groups;
 }
 
-Group cache_add_group(const GroupData* data) {
-    Group g = group_system_add_group(&groups, data);
-
-    if (g == GROUP_INVALID) {
-        APP_LOG(
-            APP_LOG_LEVEL_ERROR,
-            "ERROR! Cannot add group '%s' to cache, limit has been reached!",
-            data->name
-        );
-    }
-
-    return g;
-}
-
 void cache_replace_group(const GroupData* data, Group g) {
     group_set_data(&groups, g, data);
 }
@@ -184,7 +150,18 @@ void cache_clear_groups() {
     group_system_clear(&groups);
 }
 
-void cache_update_group_frontable_lists() {
+void cache_update_frontable_lists() {
+    // clear member & custom front lists first, then re-assign
+    index_list_clear(&members);
+    index_list_clear(&custom_fronts);
+    for (Frontable f = 0; f < frontables.count; f++) {
+        if (frontable_get_is_custom(&frontables, f)) {
+            index_list_add(&custom_fronts, f);
+        } else {
+            index_list_add(&members, f);
+        }
+    }
+
     // clear all group frontable lists
     for (Group g = 0; g < groups.count; g++) {
         index_list_clear(&groups.g_frontables[g]);
@@ -428,13 +405,13 @@ static void load_frontables(const char* pronoun_map) {
             .packed_data = cached->packed_data,
         };
 
-        Frontable f = cache_add_frontable(&data);
+        Frontable f = frontable_system_add_frontable(&frontables, &data);
         if (frontable_get_is_fronting(&frontables, f)) {
             cache_add_current_fronter(frontables.f_hash[f], 0);
         }
     }
 
-    cache_update_group_frontable_lists();
+    cache_update_frontable_lists();
 
     free(cached_frontables);
 }
@@ -468,10 +445,13 @@ static void load_groups() {
         GroupData data = (GroupData) {
             .name = cached->name,
             .color = {cached->color_argb},
-            .parent_idx = cached->parent_index,
+            .parent_idx = (cached->parent_index - 1),
         };
 
-        cache_add_group(&data);
+        Group g = group_system_add_group(&groups, &data);
+        if (g == groups.g_parent[g]) {
+            groups.g_parent[g] = GROUP_INVALID;
+        }
     }
 
     free(cached_groups);

@@ -41,9 +41,23 @@ export enum ErrorCode {
 
 // describes all the message keys defined in package.json
 export interface AppMessageDesc {
+    CompactMemberList?: boolean;
+    MemberColorHighlight?: boolean;
+    MemberColorTag?: boolean;
+    GlobalFronterAccent?: boolean;
+    GroupTitleAccent?: boolean;
     PluralApiKey?: string;
+    Backend?: string;
+    FetchInterval?: number;
     ApiKeyValid?: boolean;
     ErrorMessage?: string;
+    AccentColor?: number;
+    BackgroundColor?: number;
+    DarkMode?: boolean;
+    HideMembersInRoot?: boolean;
+    ShowPronouns?: boolean;
+    ShowTimeFronting?: boolean;
+    CustomFrontText?: string;
 
     NumCurrentFronters?: number;
     NumCurrentFrontersInBatch?: number;

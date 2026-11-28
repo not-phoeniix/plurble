@@ -24,6 +24,18 @@ static bool groups_being_sent = false;
 static bool current_fronts_being_sent = false;
 
 static void handle_settings_inbox(DictionaryIterator* iter, ClaySettings* settings, bool* update_colors) {
+    Tuple* dark_mode = dict_find(iter, MESSAGE_KEY_DarkMode);
+    if (dark_mode != NULL) {
+        if (dark_mode->value->int16) {
+            settings->background_color = GColorBlack;
+            settings->accent_color = GColorWhite;
+        } else {
+            settings->background_color = GColorWhite;
+            settings->accent_color = GColorBlack;
+        }
+        *update_colors = true;
+    }
+
     Tuple* accent_color = dict_find(iter, MESSAGE_KEY_AccentColor);
     if (accent_color != NULL) {
         settings->accent_color = GColorFromHEX(accent_color->value->int32);
@@ -383,7 +395,7 @@ static bool handle_api_groups(DictionaryIterator* iter) {
 
 static void update_cached_groups_and_frontables() {
     members_menu_remove_groups();
-    cache_update_group_frontable_lists();
+    cache_update_frontable_lists();
     members_menu_create_groups();
 
     members_menu_refresh_groupless_members();

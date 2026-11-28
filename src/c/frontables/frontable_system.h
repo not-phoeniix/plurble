@@ -3,11 +3,7 @@
 #include <pebble.h>
 
 typedef uint16_t Frontable;
-
 #define FRONTABLE_INVALID UINT16_MAX
-#define FRONTABLE_NAME_LENGTH 32
-#define FRONTABLE_PRONOUNS_LENGTH 16
-#define FRONTABLE_SYSTEM_MAX_FRONTABLES 400
 
 typedef struct {
     char* f_name;
@@ -51,3 +47,4 @@ uint8_t frontable_make_packed_data(bool fronting, bool is_custom, GColor color);
 bool frontable_packed_data_get_is_custom(uint8_t packed_data);
 bool frontable_packed_data_get_is_fronting(uint8_t packed_data);
 GColor frontable_packed_data_get_color(uint8_t packed_data);
+bool frontable_valid(const FrontableSystem* system, Frontable f);

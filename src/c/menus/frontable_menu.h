@@ -1,6 +1,5 @@
 #pragma once
 
-#include "../data/config.h"
 #include "../frontables/frontable_system.h"
 #include "../frontables/group_system.h"
 #include <pebble.h>

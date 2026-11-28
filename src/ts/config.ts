@@ -3,6 +3,9 @@ import * as backends from "./backends";
 import * as cache from "./cache";
 import initialConfig from "./config.json";
 
+// @ts-ignore
+import { ClayConfig } from "@rebble/clay";
+
 let currentBackendStr = cache.getBackend() || "pluralKit";
 
 function getCurrentBackend(): APIImpl {
@@ -15,10 +18,8 @@ function getCurrentBackend(): APIImpl {
     return backends["pluralKit"];
 }
 
-// TODO: TS types for this would help a lot
-function customClay(minified: any) {
-    // you can ignore the "this" error, it'll go away when transpiling <3
-    const clayConfig: any = this;
+function customClay(this: ClayConfig) {
+    const clayConfig = this;
 
     function showCurrentBackendOptions(self: any) {
         console.log("showCurrentbackendOptions called...");
@@ -116,12 +117,13 @@ function onShowConfig(clay: any) {
 }
 
 function init() {
-    // i gotta use node CommonJS requires unfortunately, it's not a TS module
-    const Clay = require("pebble-clay");
+    console.log("initializing config...");
+
+    // @ts-ignore
+    const Clay = require("@rebble/clay");
     const clay = new Clay(initialConfig, customClay, { autoHandleEvents: false });
-
     Pebble.addEventListener("showConfiguration", () => onShowConfig(clay));
-
+    console.log("config initialized!");
     return clay;
 }
 

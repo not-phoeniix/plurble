@@ -3,9 +3,6 @@
 #include "index_list.h"
 #include <pebble.h>
 
-#define GROUP_SYSTEM_MAX_GROUPS 32
-#define GROUP_NAME_LENGTH 32
-
 typedef uint16_t Group;
 #define GROUP_INVALID UINT16_MAX
 
@@ -40,3 +37,4 @@ GroupData group_get_data(const GroupSystem* system, Group g);
 void group_set_data(GroupSystem* system, Group g, const GroupData* data);
 void group_system_clear(GroupSystem* system);
 const char* group_get_name(const GroupSystem* system, Group g);
+bool group_valid(const GroupSystem* system, Group g);
