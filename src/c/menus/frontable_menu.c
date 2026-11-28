@@ -104,18 +104,20 @@ static uint16_t get_num_rows(MenuLayer* layer, uint16_t section_index, void* con
 }
 
 static int16_t get_cell_height(MenuLayer* menu_layer, MenuIndex* cell_index, void* context) {
-    bool compact = settings_get()->compact_member_list;
-
-#if defined(PBL_ROUND)
-    if (menu_layer_is_index_selected(menu_layer, cell_index)) {
-        return compact ? 28 : 50;
-    } else {
-        return compact ? 28 : 32;
+    // compact setting sizes
+    if (settings_get()->compact_member_list) {
+        return PLURBLE_COMPACT_CELL_HEIGHT;
     }
-#elif defined(PBL_PLATFORM_EMERY) || defined(PBL_PLATFORM_GABBRO)
-    return compact ? 32 : 56;
+
+    // non-compact sizing stuff
+#ifdef PBL_ROUND
+    if (menu_layer_is_index_selected(menu_layer, cell_index)) {
+        return PLURBLE_ROUND_FOCUSED_CELL_HEIGHT;
+    } else {
+        return PLURBLE_ROUND_UNFOCUSED_CELL_HEIGHT;
+    }
 #else
-    return compact ? 28 : 44;
+    return PLURBLE_RECT_CELL_HEIGHT;
 #endif
 }
 
@@ -331,7 +333,7 @@ void frontable_menu_draw_cell_custom(
         // small color label on frontable
         graphics_context_set_fill_color(ctx, tag_color);
         GRect color_tag_bounds = bounds;
-#if defined(PBL_PLATFORM_EMERY) || defined(PBL_PLATFORM_GABBRO)
+#ifdef PLURBLE_LARGE_SCREEN
         color_tag_bounds.size.w = 6;
 #else
         color_tag_bounds.size.w = 3;
