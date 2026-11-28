@@ -5,9 +5,16 @@
 #include "../messaging/messaging.h"
 #include <pebble.h>
 
+#define MENU_INDEX_SHOWGROUPS 0
+#define MENU_INDEX_COMPACT 1
+#define MENU_INDEX_REFETCH_DATA 2
+#define MENU_INDEX_CLEAR_CACHE 3
+
+#define MENU_ITEM_COUNT 4
+
 static Window* window = NULL;
 static SimpleMenuLayer* simple_menu_layer = NULL;
-static SimpleMenuItem items[3];
+static SimpleMenuItem items[MENU_ITEM_COUNT];
 static SimpleMenuSection sections[1];
 static TextLayer* status_bar_text = NULL;
 static Layer* status_bar_layer = NULL;
@@ -54,8 +61,8 @@ void settings_menu_confirm_frontable_fetch() {
 
 static void reset_cache_confirm(void* data) {
     confirm_clear_cache = false;
-    items[2].subtitle = "Will reset app...";
-    items[2].title = "Clear Cache";
+    items[MENU_INDEX_CLEAR_CACHE].subtitle = "Will reset app...";
+    items[MENU_INDEX_CLEAR_CACHE].title = "Clear Cache";
 
     if (confirm_clear_cache_timer != NULL) {
         app_timer_cancel(confirm_clear_cache_timer);
@@ -67,41 +74,64 @@ static void reset_cache_confirm(void* data) {
     }
 }
 
+#pragma region // menu functions
+
+static void toggle_setting(bool* setting, uint16_t menu_index) {
+    *setting = !*setting;
+    items[menu_index].subtitle = *setting ? "True" : "False";
+    layer_mark_dirty(simple_menu_layer_get_layer(simple_menu_layer));
+}
+
+static void toggle_show_groups() {
+    toggle_setting(&settings_get()->show_groups, MENU_INDEX_SHOWGROUPS);
+    members_menu_remove_groups();
+    members_menu_create_groups();
+    members_menu_refresh_groupless_members();
+}
+
+static void fetch_members() {
+    if (can_fetch_members) {
+        messaging_fetch_data();
+        strncpy(fetch_subtitle, "Fetching...", sizeof(fetch_subtitle));
+        can_fetch_members = false;
+        fetch_timeout_timer = app_timer_register(10000, fetch_timeout_name_callback, NULL);
+    }
+}
+
+static void clear_cache() {
+    if (!confirm_clear_cache) {
+        items[MENU_INDEX_CLEAR_CACHE].subtitle = "Click to confirm";
+        items[MENU_INDEX_CLEAR_CACHE].title = "U SURE?";
+        confirm_clear_cache = true;
+        app_timer_register(2000, reset_cache_confirm, NULL);
+    } else {
+        reset_cache_confirm(NULL);
+        cache_persist_delete();
+        messaging_clear_cache();
+    }
+}
+
+#pragma endregion
+
 static void select(int index, void* context) {
     switch (index) {
-        case 0:
-            settings_get()->show_groups = !settings_get()->show_groups;
-
-            items[0].subtitle = settings_get()->show_groups ? "True" : "False";
-            if (simple_menu_layer != NULL) {
-                layer_mark_dirty(simple_menu_layer_get_layer(simple_menu_layer));
-            }
-
-            members_menu_remove_groups();
-            members_menu_create_groups();
-            members_menu_refresh_groupless_members();
+        case MENU_INDEX_SHOWGROUPS:
+            toggle_show_groups();
             break;
 
-        case 1:
-            if (can_fetch_members) {
-                messaging_fetch_data();
-                strncpy(fetch_subtitle, "Fetching...", sizeof(fetch_subtitle));
-                can_fetch_members = false;
-                fetch_timeout_timer = app_timer_register(10000, fetch_timeout_name_callback, NULL);
-            }
+        case MENU_INDEX_COMPACT:
+            toggle_setting(
+                &settings_get()->compact_member_list,
+                MENU_INDEX_COMPACT
+            );
             break;
 
-        case 2:
-            if (!confirm_clear_cache) {
-                items[2].subtitle = "Click to confirm";
-                items[2].title = "U SURE?";
-                confirm_clear_cache = true;
-                app_timer_register(2000, reset_cache_confirm, NULL);
-            } else {
-                reset_cache_confirm(NULL);
-                cache_persist_delete();
-                messaging_clear_cache();
-            }
+        case MENU_INDEX_REFETCH_DATA:
+            fetch_members();
+            break;
+
+        case MENU_INDEX_CLEAR_CACHE:
+            clear_cache();
             break;
     }
 
@@ -111,21 +141,28 @@ static void select(int index, void* context) {
 static void window_load() {
     Layer* root_layer = window_get_root_layer(window);
 
-    items[0] = (SimpleMenuItem) {
+    items[MENU_INDEX_SHOWGROUPS] = (SimpleMenuItem) {
         .title = "Show Groups",
         .subtitle = settings_get()->show_groups ? "True" : "False",
         .icon = NULL,
         .callback = select
     };
 
-    items[1] = (SimpleMenuItem) {
+    items[MENU_INDEX_COMPACT] = (SimpleMenuItem) {
+        .title = "Compact Member List",
+        .subtitle = settings_get()->compact_member_list ? "True" : "False",
+        .icon = NULL,
+        .callback = select
+    };
+
+    items[MENU_INDEX_REFETCH_DATA] = (SimpleMenuItem) {
         .title = "Refresh Data",
         .subtitle = fetch_subtitle,
         .icon = NULL,
         .callback = select,
     };
 
-    items[2] = (SimpleMenuItem) {
+    items[MENU_INDEX_CLEAR_CACHE] = (SimpleMenuItem) {
         .title = "Clear Cache",
         .subtitle = "Will reset app...",
         .icon = NULL,
@@ -133,7 +170,7 @@ static void window_load() {
     };
 
     sections[0] = (SimpleMenuSection) {
-        .num_items = 3,
+        .num_items = MENU_ITEM_COUNT,
         .items = items
     };
 
@@ -165,7 +202,7 @@ static void window_load() {
     status_bar_text_bounds.size.h = PLURBLE_FONT_KEY_STATUS_BAR_HEIGHT;
     grect_align(&status_bar_text_bounds, &status_bar_bounds, GAlignCenter, false);
 
-#if !defined(PBL_ROUND)
+#ifndef PBL_ROUND
     // shift status bar text up 3 pixels for non round watches!
     status_bar_text_bounds.origin.y -= 3;
 #endif

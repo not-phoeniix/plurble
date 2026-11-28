@@ -48,12 +48,6 @@ static void handle_settings_inbox(DictionaryIterator* iter, ClaySettings* settin
         *update_colors = true;
     }
 
-    Tuple* compact_member_list = dict_find(iter, MESSAGE_KEY_CompactMemberList);
-    if (compact_member_list != NULL) {
-        settings->compact_member_list = compact_member_list->value->int16;
-        *update_colors = true;
-    }
-
     Tuple* member_color_highlight = dict_find(iter, MESSAGE_KEY_MemberColorHighlight);
     if (member_color_highlight != NULL) {
         settings->member_color_highlight = PBL_IF_COLOR_ELSE(

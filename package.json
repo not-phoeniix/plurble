@@ -30,7 +30,6 @@
       "watchface": false
     },
     "messageKeys": [
-      "CompactMemberList",
       "MemberColorHighlight",
       "MemberColorTag",
       "GlobalFronterAccent",

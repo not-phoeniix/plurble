@@ -41,7 +41,6 @@ export enum ErrorCode {
 
 // describes all the message keys defined in package.json
 export interface AppMessageDesc {
-    CompactMemberList?: boolean;
     MemberColorHighlight?: boolean;
     MemberColorTag?: boolean;
     GlobalFronterAccent?: boolean;
