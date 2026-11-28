@@ -34,6 +34,13 @@ static void draw_cell(FrontableMenu* menu, GContext* ctx, const Layer* cell_laye
     );
 }
 
+static void update_colors(GColor bg, GColor accent) {
+    if (menu != NULL) {
+        frontable_menu_set_group_color(menu, bg);
+        frontable_menu_update_colors(menu, bg);
+    }
+}
+
 void custom_fronts_menu_push() {
     if (menu == NULL) {
         MemberMenuCallbacks callbacks = {
@@ -51,6 +58,7 @@ void custom_fronts_menu_push() {
         };
 
         menu = frontable_menu_create(callbacks, group_data);
+        settings_register_update_color_callback(update_colors);
     }
 
     frontable_menu_window_push(menu, false, true);
@@ -60,12 +68,5 @@ void custom_fronts_menu_deinit() {
     if (menu != NULL) {
         frontable_menu_destroy(menu);
         menu = NULL;
-    }
-}
-
-void custom_fronts_menu_update_colors() {
-    if (menu != NULL) {
-        frontable_menu_set_group_color(menu, settings_get()->background_color);
-        frontable_menu_update_colors(menu);
     }
 }

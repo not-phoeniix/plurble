@@ -19,6 +19,9 @@ typedef struct {
     char custom_front_text[FRONTABLE_PRONOUNS_LENGTH];
 } ClaySettings;
 
+typedef void (*UpdateColorCallback)(GColor background_color, GColor accent_color);
+void settings_register_update_color_callback(UpdateColorCallback callback);
+
 ClaySettings* settings_get();
 GColor settings_get_global_accent();
 

@@ -118,6 +118,19 @@ static void window_unload(Window* window) {
     tick_timer_service_unsubscribe();
 }
 
+static void update_colors(GColor bg, GColor accent) {
+    if (menu != NULL) {
+        frontable_menu_set_group_color(menu, bg);
+        frontable_menu_update_colors(menu, bg);
+        frontable_menu_clamp_selected_index(menu);
+    }
+
+    if (text_layer != NULL) {
+        text_layer_set_background_color(text_layer, bg);
+        text_layer_set_text_color(text_layer, gcolor_legible_over(bg));
+    }
+}
+
 void current_fronters_menu_push() {
     if (menu == NULL) {
         MemberMenuCallbacks callbacks = {
@@ -135,6 +148,7 @@ void current_fronters_menu_push() {
         };
 
         menu = frontable_menu_create(callbacks, group_data);
+        settings_register_update_color_callback(update_colors);
     }
 
     current_fronters_menu_update_is_empty();
@@ -145,19 +159,6 @@ void current_fronters_menu_deinit() {
     if (menu != NULL) {
         frontable_menu_destroy(menu);
         menu = NULL;
-    }
-}
-
-void current_fronters_menu_update_colors() {
-    if (menu != NULL) {
-        frontable_menu_set_group_color(menu, settings_get()->background_color);
-        frontable_menu_update_colors(menu);
-        frontable_menu_clamp_selected_index(menu);
-    }
-
-    if (text_layer != NULL) {
-        text_layer_set_background_color(text_layer, settings_get()->background_color);
-        text_layer_set_text_color(text_layer, gcolor_legible_over(settings_get()->background_color));
     }
 }
 

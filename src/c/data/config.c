@@ -1,13 +1,11 @@
 #include "config.h"
 #include "../data/frontable_cache.h"
-#include "../menus/current_fronters_menu.h"
-#include "../menus/custom_fronts_menu.h"
-#include "../menus/main_menu.h"
-#include "../menus/members_menu.h"
-#include "../menus/settings_menu.h"
-#include "../prefs.h"
+
+#define MAX_COLOR_CALLBACKS 16
 
 static ClaySettings settings;
+static UpdateColorCallback color_callbacks[MAX_COLOR_CALLBACKS];
+static uint16_t color_callback_count = 0;
 
 static void set_defaults() {
     settings.accent_color = GColorChromeYellow;
@@ -27,11 +25,9 @@ static void set_defaults() {
 
 static void apply(bool update_colors) {
     if (update_colors) {
-        main_menu_update_colors();
-        members_menu_update_colors();
-        custom_fronts_menu_update_colors();
-        current_fronters_menu_update_colors();
-        settings_menu_update_colors();
+        for (uint16_t i = 0; i < color_callback_count; i++) {
+            color_callbacks[i](settings.background_color, settings.accent_color);
+        }
     }
 
     // always redraw currently shown window when applying config
@@ -40,6 +36,18 @@ static void apply(bool update_colors) {
         Layer* window_layer = window_get_root_layer(top_window);
         layer_mark_dirty(window_layer);
     }
+}
+
+void settings_register_update_color_callback(UpdateColorCallback callback) {
+    if (color_callback_count >= MAX_COLOR_CALLBACKS) {
+        APP_LOG(
+            APP_LOG_LEVEL_ERROR,
+            "ERR: Max color callback count reached! Cannot add new callback"
+        );
+        return;
+    }
+
+    color_callbacks[color_callback_count++] = callback;
 }
 
 GColor settings_get_global_accent() {

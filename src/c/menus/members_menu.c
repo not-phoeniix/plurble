@@ -184,12 +184,12 @@ void members_menu_deinit() {
     }
 }
 
-void members_menu_update_colors() {
+static void update_colors(GColor bg, GColor accent) {
     if (root_initialized && groups_initialized) {
-        frontable_menu_set_group_color(root_menu, settings_get()->background_color);
-        frontable_menu_update_colors(root_menu);
+        frontable_menu_set_group_color(root_menu, bg);
+        frontable_menu_update_colors(root_menu, bg);
         for (uint16_t i = 0; i < num_groups; i++) {
-            frontable_menu_update_colors(menus[i]);
+            frontable_menu_update_colors(menus[i], bg);
         }
     }
 }

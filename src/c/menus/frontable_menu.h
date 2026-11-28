@@ -39,7 +39,7 @@ void frontable_menu_draw_cell_custom(
     GColor tag_color
 );
 void frontable_menu_select(FrontableMenu* menu, MenuIndex* cell_index);
-void frontable_menu_update_colors(FrontableMenu* menu);
+void frontable_menu_update_colors(FrontableMenu* menu, GColor background_color);
 FrontableMenu* frontable_menu_create(
     MemberMenuCallbacks callbacks,
     FrontableMenuGroupData group_data

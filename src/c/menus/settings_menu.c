@@ -138,6 +138,30 @@ static void select(int index, void* context) {
     layer_mark_dirty(simple_menu_layer_get_layer(simple_menu_layer));
 }
 
+static void update_colors(GColor bg, GColor accent) {
+    if (simple_menu_layer != NULL) {
+        menu_layer_set_highlight_colors(
+            simple_menu_layer_get_menu_layer(simple_menu_layer),
+            settings_get_global_accent(),
+            gcolor_legible_over(settings_get_global_accent())
+        );
+        menu_layer_set_normal_colors(
+            simple_menu_layer_get_menu_layer(simple_menu_layer),
+            bg,
+            gcolor_legible_over(bg)
+        );
+    }
+
+    if (status_bar_text != NULL) {
+        text_layer_set_background_color(status_bar_text, bg);
+        text_layer_set_text_color(status_bar_text, gcolor_legible_over(bg));
+    }
+
+    if (window != NULL) {
+        window_set_background_color(window, bg);
+    }
+}
+
 static void window_load() {
     Layer* root_layer = window_get_root_layer(window);
 
@@ -218,7 +242,7 @@ static void window_load() {
     layer_add_child(status_bar_layer, text_layer_get_layer(status_bar_text));
     layer_add_child(root_layer, status_bar_layer);
 
-    settings_menu_update_colors();
+    update_colors(settings_get()->background_color, settings_get()->accent_color);
 }
 
 static void window_unload() {
@@ -243,32 +267,6 @@ void settings_menu_push() {
     }
 
     window_stack_push(window, true);
-}
-
-void settings_menu_update_colors() {
-    ClaySettings* settings = settings_get();
-
-    if (simple_menu_layer != NULL) {
-        menu_layer_set_highlight_colors(
-            simple_menu_layer_get_menu_layer(simple_menu_layer),
-            settings_get_global_accent(),
-            gcolor_legible_over(settings_get_global_accent())
-        );
-        menu_layer_set_normal_colors(
-            simple_menu_layer_get_menu_layer(simple_menu_layer),
-            settings->background_color,
-            gcolor_legible_over(settings->background_color)
-        );
-    }
-
-    if (status_bar_text != NULL) {
-        text_layer_set_background_color(status_bar_text, settings->background_color);
-        text_layer_set_text_color(status_bar_text, gcolor_legible_over(settings->background_color));
-    }
-
-    if (window != NULL) {
-        window_set_background_color(window, settings->background_color);
-    }
 }
 
 void settings_menu_deinit() {

@@ -211,7 +211,7 @@ static void menu_layer_setup(FrontableMenu* menu) {
         (MenuIndex) {.row = menu->index_on_load},
         MenuRowAlignCenter, false
     );
-    frontable_menu_update_colors(menu);
+    frontable_menu_update_colors(menu, settings_get()->background_color);
 
     // ~~~ create status bar layers ~~~
 
@@ -288,7 +288,7 @@ static void window_load(Window* window) {
     menu_layer_setup(menu);
     action_menu_setup(menu);
 
-    frontable_menu_update_colors(menu);
+    frontable_menu_update_colors(menu, settings_get()->background_color);
 
     if (menu->callbacks.window_load != NULL) {
         menu->callbacks.window_load(window);
@@ -541,9 +541,7 @@ void frontable_menu_select(FrontableMenu* menu, MenuIndex* cell_index) {
     }
 }
 
-void frontable_menu_update_colors(FrontableMenu* menu) {
-    ClaySettings* settings = settings_get();
-
+void frontable_menu_update_colors(FrontableMenu* menu, GColor background_color) {
     if (menu->menu_layer != NULL) {
         menu_layer_set_highlight_colors(
             menu->menu_layer,
@@ -552,8 +550,8 @@ void frontable_menu_update_colors(FrontableMenu* menu) {
         );
         menu_layer_set_normal_colors(
             menu->menu_layer,
-            settings->background_color,
-            gcolor_legible_over(settings->background_color)
+            background_color,
+            gcolor_legible_over(background_color)
         );
 
         uint16_t current_index = menu_layer_get_selected_index(menu->menu_layer).row;
@@ -561,7 +559,7 @@ void frontable_menu_update_colors(FrontableMenu* menu) {
     }
 
     if (menu->status_bar_text != NULL) {
-        GColor bg = settings_get()->background_color;
+        GColor bg = background_color;
         if (settings_get()->group_title_accent) {
             bg = menu->group_node.color;
         }
@@ -572,7 +570,7 @@ void frontable_menu_update_colors(FrontableMenu* menu) {
     }
 
     if (menu->window != NULL) {
-        window_set_background_color(menu->window, settings->background_color);
+        window_set_background_color(menu->window, background_color);
     }
 }
 
