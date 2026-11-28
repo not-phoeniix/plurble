@@ -147,7 +147,7 @@
         "messageKey": "HideMembersInRoot",
         "label": "Hide members who are in groups",
         "description": "Members who are in groups will be hidden from the root view of the member list",
-        "defaultValue": false
+        "defaultValue": true
       },
       {
         "type": "select",
