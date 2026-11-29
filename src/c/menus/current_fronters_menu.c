@@ -40,7 +40,9 @@ static void draw_row(
         ctx
     );
 
-    draw_menu_color_tag(frontable_color, layer_bounds, ctx);
+    if (settings_get()->member_color_tag) {
+        draw_menu_color_tag(frontable_color, layer_bounds, ctx);
+    }
 }
 
 static void menu_select(MenuLayer* menu_layer, MenuIndex* cell_index, void* context) {

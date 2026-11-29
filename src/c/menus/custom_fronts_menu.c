@@ -33,7 +33,9 @@ static void draw_cell(FrontableMenu* menu, GContext* ctx, const Layer* cell_laye
         ctx
     );
 
-    draw_menu_color_tag(frontable_color, layer_bounds, ctx);
+    if (settings_get()->member_color_tag) {
+        draw_menu_color_tag(frontable_color, layer_bounds, ctx);
+    }
 }
 
 static void update_colors(GColor bg, GColor accent) {

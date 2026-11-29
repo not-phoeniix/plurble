@@ -76,7 +76,9 @@ static void draw_cell(FrontableMenu* menu, GContext* ctx, const Layer* cell_laye
         );
     }
 
-    draw_menu_color_tag(tag_color, bounds, ctx);
+    if (settings_get()->member_color_tag) {
+        draw_menu_color_tag(tag_color, bounds, ctx);
+    }
 }
 
 static void update_colors(GColor bg, GColor accent) {

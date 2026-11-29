@@ -39,7 +39,6 @@ struct FrontableMenu {
     GroupTreeNode group_node;
 
     Frontable selected_f;
-    GColor highlight_color;
 
     uint16_t index_on_load;
 };
@@ -47,6 +46,8 @@ struct FrontableMenu {
 // ~~~ HELPER FUNCTIONS ~~~
 
 static void update_selected_highlight(FrontableMenu* menu, uint16_t index) {
+    printf("update selected highlight called");
+
     GColor color = settings_get_global_accent();
 
     const IndexList* frontables = frontable_menu_get_frontables(menu);
@@ -69,7 +70,11 @@ static void update_selected_highlight(FrontableMenu* menu, uint16_t index) {
         color = gcolor_legible_over(settings_get()->background_color);
     }
 
-    menu->highlight_color = color;
+    menu_layer_set_highlight_colors(
+        menu->menu_layer,
+        color,
+        gcolor_legible_over(color)
+    );
 }
 
 static void window_pop_recursive(FrontableMenu* menu, bool pop_root, bool animated) {
@@ -510,10 +515,6 @@ MenuIndex frontable_menu_get_selected_index(FrontableMenu* menu) {
 
 MenuLayer* frontable_menu_get_menu_layer(FrontableMenu* menu) {
     return menu->menu_layer;
-}
-
-GColor frontable_menu_get_current_highlight_color(FrontableMenu* menu) {
-    return menu->highlight_color;
 }
 
 void frontable_menu_set_group_color(FrontableMenu* menu, GColor color) {

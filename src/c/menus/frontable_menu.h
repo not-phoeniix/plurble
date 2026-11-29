@@ -47,7 +47,6 @@ void frontable_menu_set_frontables(FrontableMenu* menu, const IndexList* frontab
 Window* frontable_menu_get_window(FrontableMenu* menu);
 MenuIndex frontable_menu_get_selected_index(FrontableMenu* menu);
 MenuLayer* frontable_menu_get_menu_layer(FrontableMenu* menu);
-GColor frontable_menu_get_current_highlight_color(FrontableMenu* menu);
 void frontable_menu_set_group_color(FrontableMenu* menu, GColor color);
 void frontable_menu_set_selected_index(FrontableMenu* menu, uint16_t index);
 void frontable_menu_clamp_selected_index(FrontableMenu* menu);
