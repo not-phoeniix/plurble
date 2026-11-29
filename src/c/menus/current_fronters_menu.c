@@ -3,20 +3,13 @@
 #include "../data/frontable_cache.h"
 #include "../prefs.h"
 #include "../tools/draw_tools.h"
+#include "../tools/tick_manager.h"
 #include "frontable_menu.h"
 #include <pebble.h>
 
 static FrontableMenu* menu = NULL;
 static TextLayer* text_layer = NULL;
 static bool empty = false;
-
-static void tick_handler(struct tm* tick_time, TimeUnits units_changed) {
-    if (menu != NULL) {
-        Window* window = frontable_menu_get_window(menu);
-        Layer* root = window_get_root_layer(window);
-        layer_mark_dirty(root);
-    }
-}
 
 static void draw_row(
     FrontableMenu* menu,
@@ -39,7 +32,7 @@ static void draw_row(
     draw_frontable_text_full(
         f,
         padded_bounds,
-        false,
+        settings_get()->show_time_fronting,
         fonts_get_system_font(PLURBLE_FONT_KEY_MAIN),
         fonts_get_system_font(PLURBLE_FONT_KEY_SUBTITLE),
         gcolor_legible_over(bg_color),
@@ -52,6 +45,14 @@ static void draw_row(
 
 static void menu_select(MenuLayer* menu_layer, MenuIndex* cell_index, void* context) {
     frontable_menu_select(menu, cell_index);
+}
+
+static void tick_handler(struct tm* tick_time, TimeUnits units_changed) {
+    if (menu != NULL) {
+        Window* window = frontable_menu_get_window(menu);
+        Layer* root = window_get_root_layer(window);
+        layer_mark_dirty(root);
+    }
 }
 
 static void window_load(Window* window) {
@@ -82,15 +83,13 @@ static void window_load(Window* window) {
     }
 
     if (settings_get()->show_time_fronting) {
-        // tick_timer_service_subscribe(SECOND_UNIT, tick_handler);
+        tick_manager_register_callback(tick_handler);
     }
 }
 
 static void window_unload(Window* window) {
     text_layer_destroy(text_layer);
     text_layer = NULL;
-
-    // tick_timer_service_unsubscribe();
 }
 
 static void update_colors(GColor bg, GColor accent) {

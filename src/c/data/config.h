@@ -16,6 +16,7 @@ typedef struct {
     bool hide_members_in_root;
     bool show_pronouns;
     bool show_time_fronting;
+    bool show_secondary_time_fronting;
     char custom_front_text[FRONTABLE_PRONOUNS_LENGTH];
 } ClaySettings;
 

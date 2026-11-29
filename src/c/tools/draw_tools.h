@@ -9,6 +9,7 @@ void draw_text_vert_centered(
     GFont font,
     GColor color,
     GTextAlignment alignment,
+    GTextOverflowMode overflow_mode,
     GContext* ctx
 );
 
@@ -43,14 +44,14 @@ void draw_frontable_text_full(
     GContext* ctx
 );
 
-void draw_menu_color_tag(GColor color, GRect layer_bounds, GContext* ctx);
-
 void draw_frontable_text_compact(
     Frontable f,
     GRect bounds,
-    GFont main_font,
     bool draw_time,
+    GFont main_font,
     GFont sub_font,
     GColor text_color,
     GContext* ctx
 );
+
+void draw_menu_color_tag(GColor color, GRect layer_bounds, GContext* ctx);

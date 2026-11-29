@@ -3,7 +3,7 @@
 #include "../data/frontable_cache.h"
 #include "../prefs.h"
 #include "../tools/draw_tools.h"
-#include "c/frontables/frontable_system.h"
+#include "../tools/tick_manager.h"
 #include "current_fronters_menu.h"
 #include "custom_fronts_menu.h"
 #include "members_menu.h"
@@ -62,8 +62,12 @@ static void main_layer_update_proc(Layer* layer, GContext* ctx) {
         ctx
     );
 
-    // draw main menu big text
-    int16_t middle_line = padded_bounds.origin.y + (padded_bounds.size.h / PBL_IF_ROUND_ELSE(2, 3));
+// draw main menu big text
+#ifdef PBL_ROUND
+    int16_t middle_line = padded_bounds.origin.y + (padded_bounds.size.h / 2);
+#else
+    int16_t middle_line = padded_bounds.origin.y + (padded_bounds.size.h / 3) - PLURBLE_TEXT_PADDING;
+#endif
     GTextAlignment text_alignment = PBL_IF_ROUND_ELSE(GTextAlignmentCenter, GTextAlignmentLeft);
     GRect first_frontable_text_bounds = {
         {padded_bounds.origin.x, middle_line},
@@ -83,13 +87,74 @@ static void main_layer_update_proc(Layer* layer, GContext* ctx) {
         );
     } else {
         draw_text_vert_centered(
-            "No Current Fronters",
+            "No Current\nFronters...",
             first_frontable_text_bounds,
             fonts_get_system_font(PLURBLE_FONT_KEY_LARGE),
             fg_color,
             text_alignment,
+            GTextOverflowModeWordWrap,
             ctx
         );
+    }
+
+    // ~~~ other current fronters ~~~
+
+    GFont sub_font = fonts_get_system_font(PLURBLE_FONT_KEY_SUBTITLE);
+    // GFont main_font = fonts_get_system_font(PLURBLE_FONT_KEY_MAIN);
+    GFont main_font = sub_font;
+
+    GSize tmp_text_size = graphics_text_layout_get_content_size(
+        "H",
+        main_font,
+        padded_bounds,
+        GTextOverflowModeTrailingEllipsis,
+        GTextAlignmentLeft
+    );
+
+    int16_t bottom_line = padded_bounds.origin.y + padded_bounds.size.h;
+    bottom_line -= PLURBLE_MAIN_MENU_ARROW_SIZE;
+    bottom_line -= PLURBLE_MAIN_MENU_ARROW_OFFSET;
+    bottom_line -= PLURBLE_TEXT_PADDING;
+
+    const IndexList* current_fronters = cache_get_current_fronters_list();
+
+    uint16_t fronter_count = current_fronters->count;
+    if (fronter_count > PLURBLE_MAIN_MENU_MAX_CURRENT_FRONTERS) {
+        fronter_count = PLURBLE_MAIN_MENU_MAX_CURRENT_FRONTERS;
+    }
+    for (uint16_t i = 1; i < fronter_count; i++) {
+        GRect compact_bounds = {
+            GPoint(
+                padded_bounds.origin.x,
+                bottom_line - (i * (tmp_text_size.h + PLURBLE_TEXT_SEPARATION_VERT))
+            ),
+            {padded_bounds.size.w, tmp_text_size.h}
+        };
+
+        // invert index to draw frontables in correct order
+        uint16_t inverted_i = current_fronters->count - i;
+        Frontable f = current_fronters->data[inverted_i];
+
+#ifndef PBL_ROUND
+        draw_frontable_text_compact(
+            f,
+            compact_bounds,
+            PBL_IF_ROUND_ELSE(false, settings_get()->show_secondary_time_fronting),
+            main_font,
+            sub_font,
+            fg_color,
+            ctx
+        );
+#else
+        draw_text_vert_centered(
+            frontable_get_name(cache_get_frontables(), f),
+            compact_bounds,
+            main_font,
+            fg_color,
+            GTextAlignmentCenter,
+            GTextOverflowModeTrailingEllipsis, ctx
+        );
+#endif
     }
 
     // bottom arrow
@@ -152,7 +217,7 @@ static void window_load() {
     layer_add_child(root_layer, main_layer);
 
     if (settings_get()->show_time_fronting) {
-        tick_timer_service_subscribe(SECOND_UNIT, tick_handler);
+        tick_manager_register_callback(tick_handler);
     }
 
     update_colors(settings_get()->background_color, settings_get()->accent_color);
@@ -161,7 +226,6 @@ static void window_load() {
 static void window_unload() {
     layer_destroy(main_layer);
     main_layer = NULL;
-    tick_timer_service_unsubscribe();
 }
 
 void main_menu_push() {

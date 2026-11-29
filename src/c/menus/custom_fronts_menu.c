@@ -2,7 +2,6 @@
 #include "../data/config.h"
 #include "../data/frontable_cache.h"
 #include "../tools/draw_tools.h"
-#include "c/prefs.h"
 #include "frontable_menu.h"
 #include <pebble.h>
 

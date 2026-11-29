@@ -8,6 +8,7 @@
 #include "menus/settings_menu.h"
 #include "menus/setup_prompt_menu.h"
 #include "messaging/messaging.h"
+#include "tools/tick_manager.h"
 #include <pebble.h>
 
 static void connection_handler(bool connected) {
@@ -35,6 +36,7 @@ static void init() {
     // cache_persist_print_footprint();
     // cache_persist_delete();
 
+    tick_manager_init();
     messaging_init();
     settings_load();
     frontable_cache_init();
@@ -61,6 +63,7 @@ static void deinit() {
     cache_persist_store();
 
     connection_service_unsubscribe();
+    tick_manager_deinit();
 
     members_menu_deinit();
     custom_fronts_menu_deinit();

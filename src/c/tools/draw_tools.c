@@ -12,13 +12,14 @@ void draw_text_vert_centered(
     GFont font,
     GColor color,
     GTextAlignment alignment,
+    GTextOverflowMode overflow_mode,
     GContext* ctx
 ) {
     GSize text_size = graphics_text_layout_get_content_size(
         text,
         font,
         bounds,
-        GTextOverflowModeTrailingEllipsis,
+        overflow_mode,
         alignment
     );
     GRect text_draw_box = bounds;
@@ -33,7 +34,7 @@ void draw_text_vert_centered(
         text,
         font,
         text_draw_box,
-        GTextOverflowModeTrailingEllipsis,
+        overflow_mode,
         alignment,
         NULL
     );
@@ -205,34 +206,31 @@ void draw_frontable_text_full(
         pronouns = settings_get()->custom_front_text;
     }
 
-    // in format "HHH:MM:SS"
-    static char time_fronting_str[16] = {'\0'};
-    strncpy(time_fronting_str, "...", sizeof(time_fronting_str));
-    if (draw_time) {
-        time_t time_now = 0;
-        time_ms(&time_now, NULL);
+    uint32_t time_started_fronting = fs->f_time_started_fronting[f];
+    static char time_str[16] = {'\0'};
+    strncpy(time_str, "...", sizeof(time_str));
+    time_t time_now = 0;
+    time_ms(&time_now, NULL);
 
-        uint32_t time_started = cache_get_frontables()->f_time_started_fronting[f];
-        uint32_t diff = time_now - time_started;
-        uint32_t hours = diff / 60 / 60;
-        uint32_t minutes = (diff - (hours * 60 * 60)) / 60;
-        uint32_t seconds = (diff - (minutes * 60) - (hours * 60 * 60));
-        if (time_started != 0) {
-            snprintf(
-                time_fronting_str,
-                sizeof(time_fronting_str),
-                "%lu:%02lu:%02lu",
-                hours,
-                minutes,
-                seconds
-            );
-        }
+    uint32_t diff = time_now - time_started_fronting;
+    uint32_t hours = diff / 60 / 60;
+    uint32_t minutes = (diff - (hours * 60 * 60)) / 60;
+    uint32_t seconds = (diff - (minutes * 60) - (hours * 60 * 60));
+    if (time_started_fronting != 0) {
+        snprintf(
+            time_str,
+            sizeof(time_str),
+            "%lu:%02lu:%02lu",
+            hours,
+            minutes,
+            seconds
+        );
     }
 
     draw_frontable_cell_custom(
         name,
         pronouns,
-        draw_time ? time_fronting_str : NULL,
+        draw_time ? time_str : NULL,
         bounds,
         main_font,
         sub_font,
@@ -242,20 +240,76 @@ void draw_frontable_text_full(
     );
 }
 
+void draw_frontable_text_compact(
+    Frontable f,
+    GRect bounds,
+    bool draw_time,
+    GFont main_font,
+    GFont sub_font,
+    GColor text_color,
+    GContext* ctx
+) {
+    const FrontableSystem* fs = cache_get_frontables();
+
+    draw_frontable_cell_custom(
+        frontable_get_name(fs, f),
+        NULL,
+        NULL,
+        bounds,
+        main_font,
+        sub_font,
+        text_color,
+        GTextAlignmentLeft,
+        ctx
+    );
+
+    if (draw_time) {
+        uint32_t time_started_fronting = fs->f_time_started_fronting[f];
+        static char time_str[16] = {'\0'};
+        strncpy(time_str, "...", sizeof(time_str));
+        time_t time_now = 0;
+        time_ms(&time_now, NULL);
+
+        uint32_t diff = time_now - time_started_fronting;
+        uint32_t hours = diff / 60 / 60;
+        uint32_t minutes = (diff - (hours * 60 * 60)) / 60;
+        if (time_started_fronting != 0) {
+            snprintf(
+                time_str,
+                sizeof(time_str),
+                "%lu:%02lu",
+                hours,
+                minutes
+            );
+        }
+
+        GSize text_size = graphics_text_layout_get_content_size(
+            time_str,
+            sub_font,
+            bounds,
+            GTextOverflowModeTrailingEllipsis,
+            GTextAlignmentLeft
+        );
+
+        GRect draw_box = {GPointZero, text_size};
+        grect_align(&draw_box, &bounds, GAlignRight, false);
+        draw_box.origin.y += TEXT_VOFFSET;
+
+        graphics_draw_text(
+            ctx,
+            time_str,
+            sub_font,
+            draw_box,
+            GTextOverflowModeTrailingEllipsis,
+            GTextAlignmentRight,
+            NULL
+        );
+    }
+}
+
 void draw_menu_color_tag(GColor color, GRect layer_bounds, GContext* ctx) {
     graphics_context_set_fill_color(ctx, color);
     GRect tag_rect = layer_bounds;
     tag_rect.size.w = PLURBLE_COLOR_TAG_WIDTH;
     graphics_fill_rect(ctx, tag_rect, 0, GCornerNone);
 }
-
-// void draw_frontable_text_compact(
-//     Frontable f,
-//     GRect bounds,
-//     GFont main_font,
-//     bool draw_time,
-//     GFont sub_font,
-//     GColor text_color,
-//     GContext* ctx
-// ) {
-// }
