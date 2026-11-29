@@ -2,6 +2,7 @@
 #include "../data/config.h"
 #include "../data/frontable_cache.h"
 #include "../prefs.h"
+#include "../tools/draw_tools.h"
 #include "frontable_menu.h"
 
 static FrontableMenu* menu = NULL;
@@ -20,59 +21,32 @@ static void draw_row(
     FrontableMenu* menu,
     GContext* ctx,
     const Layer* cell_layer,
-    Frontable selected_f,
-    Group selected_g
+    bool selected,
+    Frontable f,
+    Group g
 ) {
-    if (selected_f == FRONTABLE_INVALID) {
+    if (f == FRONTABLE_INVALID) {
         return;
     }
 
-    const FrontableSystem* fs = cache_get_frontables();
-    uint32_t time_started_fronting = fs->f_time_started_fronting[selected_f];
-    bool compact = settings_get()->compact_member_list;
-    bool show_time = settings_get()->show_time_fronting;
+    GColor frontable_color = frontable_get_color(cache_get_frontables(), f);
+    GColor bg_color = selected ? frontable_color : settings_get()->background_color;
 
-    time_t time_now = 0;
-    time_ms(&time_now, NULL);
+    GRect layer_bounds = layer_get_bounds(cell_layer);
+    GRect padded_bounds = grect_inset(layer_bounds, GEdgeInsets1(PLURBLE_TEXT_PADDING));
 
-    // HH:MM:SS
-    char time_fronting_str[16] = {'\0'};
-    uint32_t diff = time_now - time_started_fronting;
-    uint32_t hours = diff / 60 / 60;
-    uint32_t minutes = (diff - (hours * 60 * 60)) / 60;
-    uint32_t seconds = (diff - (minutes * 60) - (hours * 60 * 60));
-    snprintf(
-        time_fronting_str,
-        sizeof(time_fronting_str),
-        "%lu:%02lu:%02lu",
-        hours,
-        minutes,
-        seconds
+    draw_frontable_text_full(
+        f,
+        padded_bounds,
+        false,
+        fonts_get_system_font(PLURBLE_FONT_KEY_MAIN),
+        fonts_get_system_font(PLURBLE_FONT_KEY_SUBTITLE),
+        gcolor_legible_over(bg_color),
+        PBL_IF_ROUND_ELSE(GTextAlignmentCenter, GTextAlignmentLeft),
+        ctx
     );
 
-    const char* bl_text = NULL;
-    if (frontable_get_is_custom(fs, selected_f)) {
-        if (settings_get()->custom_front_text[0] != '\0') {
-            bl_text = settings_get()->custom_front_text;
-        }
-    } else if (settings_get()->show_pronouns) {
-        bl_text = frontable_get_pronouns(fs, selected_f);
-    }
-
-    // placeholder "..." for when time hasn't loaded yet
-    if (time_started_fronting == 0) {
-        strncpy(time_fronting_str, "...", sizeof(time_fronting_str));
-    }
-
-    frontable_menu_draw_cell_custom(
-        menu,
-        ctx,
-        cell_layer,
-        frontable_get_name(fs, selected_f),
-        !compact ? bl_text : NULL,
-        (!compact && show_time) ? time_fronting_str : NULL,
-        frontable_get_color(fs, selected_f)
-    );
+    draw_menu_color_tag(frontable_color, layer_bounds, ctx);
 }
 
 static void menu_select(MenuLayer* menu_layer, MenuIndex* cell_index, void* context) {
@@ -107,7 +81,7 @@ static void window_load(Window* window) {
     }
 
     if (settings_get()->show_time_fronting) {
-        tick_timer_service_subscribe(SECOND_UNIT, tick_handler);
+        // tick_timer_service_subscribe(SECOND_UNIT, tick_handler);
     }
 }
 
@@ -115,7 +89,7 @@ static void window_unload(Window* window) {
     text_layer_destroy(text_layer);
     text_layer = NULL;
 
-    tick_timer_service_unsubscribe();
+    // tick_timer_service_unsubscribe();
 }
 
 static void update_colors(GColor bg, GColor accent) {

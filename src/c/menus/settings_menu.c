@@ -3,6 +3,7 @@
 #include "../data/frontable_cache.h"
 #include "../menus/members_menu.h"
 #include "../messaging/messaging.h"
+#include "../tools/draw_tools.h"
 #include <pebble.h>
 
 #define MENU_INDEX_SHOWGROUPS 0
@@ -16,7 +17,6 @@ static Window* window = NULL;
 static SimpleMenuLayer* simple_menu_layer = NULL;
 static SimpleMenuItem items[MENU_ITEM_COUNT];
 static SimpleMenuSection sections[1];
-static TextLayer* status_bar_text = NULL;
 static Layer* status_bar_layer = NULL;
 static bool can_fetch_members = true;
 static bool confirm_clear_cache = false;
@@ -25,8 +25,14 @@ static AppTimer* fetch_timeout_timer = NULL;
 static char fetch_subtitle[64] = "Re-fetch from API...";
 
 static void status_bar_update_proc(Layer* layer, GContext* ctx) {
-    graphics_context_set_fill_color(ctx, settings_get()->background_color);
-    graphics_fill_rect(ctx, layer_get_bounds(layer), 0, GCornerNone);
+    GColor bg = settings_get()->background_color;
+    draw_status_bar(
+        layer_get_bounds(layer),
+        "Settings",
+        bg,
+        gcolor_legible_over(bg),
+        ctx
+    );
 }
 
 static void reset_fetch_name_callback(void* data) {
@@ -152,11 +158,6 @@ static void update_colors(GColor bg, GColor accent) {
         );
     }
 
-    if (status_bar_text != NULL) {
-        text_layer_set_background_color(status_bar_text, bg);
-        text_layer_set_text_color(status_bar_text, gcolor_legible_over(bg));
-    }
-
     if (window != NULL) {
         window_set_background_color(window, bg);
     }
@@ -173,7 +174,7 @@ static void window_load() {
     };
 
     items[MENU_INDEX_COMPACT] = (SimpleMenuItem) {
-        .title = "Compact Member List",
+        .title = "Compact Lists",
         .subtitle = settings_get()->compact_member_list ? "True" : "False",
         .icon = NULL,
         .callback = select
@@ -217,29 +218,11 @@ static void window_load() {
 
     layer_add_child(root_layer, simple_menu_layer_get_layer(simple_menu_layer));
 
-    // ~~~ create status bar layers ~~~
-
+    // create status bar layer
     GRect status_bar_bounds = layer_get_bounds(root_layer);
     status_bar_bounds.size.h = STATUS_BAR_LAYER_HEIGHT;
-
-    GRect status_bar_text_bounds = status_bar_bounds;
-    status_bar_text_bounds.size.h = PLURBLE_FONT_KEY_STATUS_BAR_HEIGHT;
-    grect_align(&status_bar_text_bounds, &status_bar_bounds, GAlignCenter, false);
-
-#ifndef PBL_ROUND
-    // shift status bar text up 3 pixels for non round watches!
-    status_bar_text_bounds.origin.y -= 3;
-#endif
-
     status_bar_layer = layer_create(status_bar_bounds);
     layer_set_update_proc(status_bar_layer, status_bar_update_proc);
-
-    status_bar_text = text_layer_create(status_bar_text_bounds);
-    text_layer_set_font(status_bar_text, fonts_get_system_font(PLURBLE_FONT_KEY_STATUS_BAR));
-    text_layer_set_text_alignment(status_bar_text, GTextAlignmentCenter);
-    text_layer_set_text(status_bar_text, "Settings");
-
-    layer_add_child(status_bar_layer, text_layer_get_layer(status_bar_text));
     layer_add_child(root_layer, status_bar_layer);
 
     update_colors(settings_get()->background_color, settings_get()->accent_color);
@@ -248,8 +231,6 @@ static void window_load() {
 static void window_unload() {
     simple_menu_layer_destroy(simple_menu_layer);
     simple_menu_layer = NULL;
-    text_layer_destroy(status_bar_text);
-    status_bar_text = NULL;
     layer_destroy(status_bar_layer);
     status_bar_layer = NULL;
 }

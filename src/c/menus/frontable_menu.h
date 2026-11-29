@@ -11,8 +11,9 @@ typedef void (*FrontableMenuDrawRowCallback)(
     FrontableMenu* menu,
     GContext* ctx,
     const Layer* cell_layer,
-    Frontable selected_f,
-    Group selected_g
+    bool selected,
+    Frontable f,
+    Group g
 );
 
 typedef struct {
@@ -29,15 +30,15 @@ typedef struct {
     const IndexList* frontables;
 } FrontableMenuGroupData;
 
-void frontable_menu_draw_cell_custom(
-    FrontableMenu* menu,
-    GContext* ctx,
-    const Layer* cell_layer,
-    const char* main_text,
-    const char* bottom_left_text,
-    const char* bottom_right_text,
-    GColor tag_color
-);
+// void frontable_menu_draw_cell_custom(
+//     FrontableMenu* menu,
+//     GContext* ctx,
+//     const Layer* cell_layer,
+//     const char* main_text,
+//     const char* bottom_left_text,
+//     const char* bottom_right_text,
+//     GColor tag_color
+// );
 void frontable_menu_select(FrontableMenu* menu, MenuIndex* cell_index);
 void frontable_menu_update_colors(FrontableMenu* menu, GColor background_color);
 FrontableMenu* frontable_menu_create(

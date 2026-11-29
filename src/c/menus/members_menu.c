@@ -2,6 +2,7 @@
 #include "../data/config.h"
 #include "../data/frontable_cache.h"
 #include "../prefs.h"
+#include "../tools/draw_tools.h"
 #include "../tools/string_tools.h"
 #include "frontable_menu.h"
 #include <pebble.h>
@@ -26,38 +27,56 @@ static void select(MenuLayer* menu_layer, MenuIndex* cell_index, void* context) 
     frontable_menu_select(menu, cell_index);
 }
 
-static void draw_cell(FrontableMenu* menu, GContext* ctx, const Layer* cell_layer, Frontable selected_f, Group selected_g) {
-    bool compact = settings_get()->compact_member_list;
-    bool show_pronouns = settings_get()->show_pronouns;
-
-    const char* name = NULL;
-    const char* pronouns = NULL;
-    GColor color = GColorBlack;
-
+static void draw_cell(FrontableMenu* menu, GContext* ctx, const Layer* cell_layer, bool selected, Frontable f, Group g) {
     const GroupSystem* gs = cache_get_groups();
     const FrontableSystem* fs = cache_get_frontables();
 
-    if (group_valid(gs, selected_g)) {
-        name = group_get_name(gs, selected_g);
-        color = gs->g_color[selected_g];
-    } else if (frontable_valid(fs, selected_f)) {
-        color = frontable_get_color(fs, selected_f);
-        name = frontable_get_name(fs, selected_f);
-        const char* f_pronouns = frontable_get_pronouns(fs, selected_f);
-        if (f_pronouns[0] != '\0') {
-            pronouns = f_pronouns;
+    GRect bounds = layer_get_bounds(cell_layer);
+    GRect padded_bounds = grect_inset(bounds, GEdgeInsets1(PLURBLE_TEXT_PADDING));
+    GFont main_font = fonts_get_system_font(PLURBLE_FONT_KEY_MAIN);
+    GFont sub_font = fonts_get_system_font(PLURBLE_FONT_KEY_SUBTITLE);
+    GTextAlignment alignment = PBL_IF_ROUND_ELSE(GTextAlignmentCenter, GTextAlignmentLeft);
+
+    GColor tag_color = GColorBlack;
+    GColor bg_color = settings_get()->background_color;
+
+    if (group_valid(gs, g)) {
+        tag_color = gs->g_color[g];
+        if (selected) {
+            bg_color = tag_color;
         }
+
+        draw_frontable_cell_custom(
+            group_get_name(gs, g),
+            NULL,
+            NULL,
+            padded_bounds,
+            main_font,
+            sub_font,
+            gcolor_legible_over(bg_color),
+            alignment,
+            ctx
+        );
+
+    } else if (frontable_valid(fs, f)) {
+        tag_color = frontable_get_color(fs, f);
+        if (selected) {
+            bg_color = tag_color;
+        }
+
+        draw_frontable_text_full(
+            f,
+            padded_bounds,
+            false,
+            main_font,
+            sub_font,
+            gcolor_legible_over(bg_color),
+            alignment,
+            ctx
+        );
     }
 
-    frontable_menu_draw_cell_custom(
-        menu,
-        ctx,
-        cell_layer,
-        name,
-        (!compact && show_pronouns) ? pronouns : NULL,
-        NULL,
-        color
-    );
+    draw_menu_color_tag(tag_color, bounds, ctx);
 }
 
 static void root_init() {

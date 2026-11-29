@@ -1,6 +1,8 @@
 #include "custom_fronts_menu.h"
 #include "../data/config.h"
 #include "../data/frontable_cache.h"
+#include "../tools/draw_tools.h"
+#include "c/prefs.h"
 #include "frontable_menu.h"
 #include <pebble.h>
 
@@ -10,28 +12,29 @@ static void select(MenuLayer* menu_layer, MenuIndex* cell_index, void* context) 
     frontable_menu_select(menu, cell_index);
 }
 
-static void draw_cell(FrontableMenu* menu, GContext* ctx, const Layer* cell_layer, Frontable selected_f, Group selected_g) {
-    if (selected_f == FRONTABLE_INVALID) {
+static void draw_cell(FrontableMenu* menu, GContext* ctx, const Layer* cell_layer, bool selected, Frontable f, Group g) {
+    if (f == FRONTABLE_INVALID) {
         return;
     }
 
-    const FrontableSystem* fs = cache_get_frontables();
-    bool compact = settings_get()->compact_member_list;
+    GColor frontable_color = frontable_get_color(cache_get_frontables(), f);
+    GColor bg_color = selected ? frontable_color : settings_get()->background_color;
 
-    char* label = NULL;
-    if (!compact && settings_get()->custom_front_text[0] != '\0') {
-        label = settings_get()->custom_front_text;
-    }
+    GRect layer_bounds = layer_get_bounds(cell_layer);
+    GRect padded_bounds = grect_inset(layer_bounds, GEdgeInsets1(PLURBLE_TEXT_PADDING));
 
-    frontable_menu_draw_cell_custom(
-        menu,
-        ctx,
-        cell_layer,
-        frontable_get_name(fs, selected_f),
-        label,
-        NULL,
-        frontable_get_color(fs, selected_f)
+    draw_frontable_text_full(
+        f,
+        padded_bounds,
+        false,
+        fonts_get_system_font(PLURBLE_FONT_KEY_MAIN),
+        fonts_get_system_font(PLURBLE_FONT_KEY_SUBTITLE),
+        gcolor_legible_over(bg_color),
+        PBL_IF_ROUND_ELSE(GTextAlignmentCenter, GTextAlignmentLeft),
+        ctx
     );
+
+    draw_menu_color_tag(frontable_color, layer_bounds, ctx);
 }
 
 static void update_colors(GColor bg, GColor accent) {
