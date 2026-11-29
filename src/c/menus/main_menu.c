@@ -69,9 +69,13 @@ static void main_layer_update_proc(Layer* layer, GContext* ctx) {
     int16_t middle_line = padded_bounds.origin.y + (padded_bounds.size.h / 3) - PLURBLE_TEXT_PADDING;
 #endif
     GTextAlignment text_alignment = PBL_IF_ROUND_ELSE(GTextAlignmentCenter, GTextAlignmentLeft);
+    int16_t big_text_block_height = 100;
     GRect first_frontable_text_bounds = {
-        {padded_bounds.origin.x, middle_line},
-        {padded_bounds.size.w, 1}
+        {
+            padded_bounds.origin.x,
+            middle_line - (big_text_block_height / 2),
+        },
+        {padded_bounds.size.w, big_text_block_height}
     };
     Frontable first_f = cache_get_first_fronter();
     if (first_f != FRONTABLE_INVALID) {
@@ -111,35 +115,35 @@ static void main_layer_update_proc(Layer* layer, GContext* ctx) {
         GTextAlignmentLeft
     );
 
-    int16_t bottom_line = padded_bounds.origin.y + padded_bounds.size.h;
-    bottom_line -= PLURBLE_MAIN_MENU_ARROW_SIZE;
-    bottom_line -= PLURBLE_MAIN_MENU_ARROW_OFFSET;
-    bottom_line -= PLURBLE_TEXT_PADDING;
-
     const IndexList* current_fronters = cache_get_current_fronters_list();
 
     uint16_t fronter_count = current_fronters->count;
     if (fronter_count > PLURBLE_MAIN_MENU_MAX_CURRENT_FRONTERS) {
         fronter_count = PLURBLE_MAIN_MENU_MAX_CURRENT_FRONTERS;
     }
+
+    int16_t bottom_line = padded_bounds.origin.y + padded_bounds.size.h;
+    bottom_line -= PLURBLE_MAIN_MENU_ARROW_SIZE;
+    bottom_line -= PLURBLE_MAIN_MENU_ARROW_OFFSET;
+    bottom_line -= PLURBLE_TEXT_PADDING;
+    int16_t top_line = bottom_line - (fronter_count * (tmp_text_size.h + PLURBLE_TEXT_SEPARATION_VERT));
+
     for (uint16_t i = 1; i < fronter_count; i++) {
         GRect compact_bounds = {
             GPoint(
                 padded_bounds.origin.x,
-                bottom_line - (i * (tmp_text_size.h + PLURBLE_TEXT_SEPARATION_VERT))
+                top_line + (i * (tmp_text_size.h + PLURBLE_TEXT_SEPARATION_VERT))
             ),
             {padded_bounds.size.w, tmp_text_size.h}
         };
 
-        // invert index to draw frontables in correct order
-        uint16_t inverted_i = current_fronters->count - i;
-        Frontable f = current_fronters->data[inverted_i];
+        Frontable f = current_fronters->data[i];
 
 #ifndef PBL_ROUND
         draw_frontable_text_compact(
             f,
             compact_bounds,
-            PBL_IF_ROUND_ELSE(false, settings_get()->show_secondary_time_fronting),
+            settings_get()->show_secondary_time_fronting,
             main_font,
             sub_font,
             fg_color,

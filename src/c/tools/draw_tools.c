@@ -85,29 +85,57 @@ void draw_frontable_cell_custom(
     GTextAlignment alignment,
     GContext* ctx
 ) {
-    GSize text_size;
     GRect text_draw_box = bounds;
     int16_t middle_line = bounds.origin.y + (bounds.size.h / 2);
 
     bool draw_br = br_text != NULL && br_text[0] != '\0';
     bool draw_bl = bl_text != NULL && bl_text[0] != '\0';
 
-    // big text measuring / drawing
-    text_size = graphics_text_layout_get_content_size(
+    // ~~~ TEXT MEASURING ~~~
+
+    GSize big_text_size = graphics_text_layout_get_content_size(
         main_text,
         main_font,
         bounds,
         GTextOverflowModeTrailingEllipsis,
         alignment
     );
-    text_draw_box.size.h = text_size.h;
+    GSize br_size = GSizeZero;
+    if (draw_br) {
+        br_size = graphics_text_layout_get_content_size(
+            br_text,
+            sub_font,
+            bounds,
+            GTextOverflowModeTrailingEllipsis,
+            GTextAlignmentLeft
+        );
+    }
+    GSize bl_size = GSizeZero;
+    if (draw_bl) {
+        bl_size = graphics_text_layout_get_content_size(
+            bl_text,
+            sub_font,
+            bounds,
+            GTextOverflowModeTrailingEllipsis,
+            GTextAlignmentLeft
+        );
+    }
+    int16_t max_subtitle_height = (bl_size.h > br_size.h) ? bl_size.h : br_size.h;
+    if ((big_text_size.h + PLURBLE_TEXT_SEPARATION_VERT + max_subtitle_height) * 2 / 3 > bounds.size.h) {
+        draw_bl = false;
+        draw_br = false;
+    }
+
+    // ~~~ main big text drawing ~~~
+
+    text_draw_box.size.h = big_text_size.h;
     if (!draw_br && !draw_bl) {
         // unsure why but text seems more centered by offsetting
         //   by 2/3's the height rather than half . whatever .
         //   i don't question it <3 you can do whatever PebbleOS <3
-        text_draw_box.origin.y = middle_line - (text_size.h * 2 / 3);
+        text_draw_box.origin.y = middle_line - (big_text_size.h * 2 / 3);
     } else {
-        text_draw_box.origin.y = middle_line - text_size.h - (PLURBLE_TEXT_SEPARATION_VERT / 2);
+        text_draw_box.origin.y = middle_line - big_text_size.h - (PLURBLE_TEXT_SEPARATION_VERT / 2);
         text_draw_box.origin.y += TEXT_VOFFSET;
     }
     graphics_draw_text(
@@ -120,32 +148,36 @@ void draw_frontable_cell_custom(
         NULL
     );
 
+    // ~~~ subtitle drawing ~~~
+
     text_draw_box.origin.y = middle_line + ((PLURBLE_TEXT_SEPARATION_VERT + 1) / 2);
     text_draw_box.origin.y += TEXT_VOFFSET;
-    int16_t bl_offset = 0;
 
-    // bottom right text measuring / drawing
+    GRect subtitle_encompassing_bounds = {
+        text_draw_box.origin,
+        {bounds.size.w, max_subtitle_height}
+    };
+
+    text_draw_box.size.h = subtitle_encompassing_bounds.size.h;
+
+    // center-align and shrink encompassing bounds when aligning for center
+    if (alignment == GTextAlignmentCenter && draw_bl && draw_br) {
+        int16_t width = br_size.w + bl_size.w + PLURBLE_TEXT_SEPARATION_HORIZ;
+        subtitle_encompassing_bounds.size.w = width;
+        subtitle_encompassing_bounds.origin.x = bounds.origin.x + (bounds.size.w / 2);
+        subtitle_encompassing_bounds.origin.x -= (width / 2);
+    }
+
+    // bottom right text drawing
     if (draw_br) {
         GTextAlignment br_alignment =
             (alignment == GTextAlignmentCenter)
                 ? GTextAlignmentLeft
                 : GTextAlignmentRight;
 
-        text_size = graphics_text_layout_get_content_size(
-            br_text,
-            sub_font,
-            bounds,
-            GTextOverflowModeTrailingEllipsis,
-            br_alignment
-        );
-        text_draw_box.size.h = text_size.h;
-        text_draw_box.size.w = text_size.w;
-        bl_offset = text_size.w;
-        text_draw_box.origin.x = bounds.origin.x + bounds.size.w - text_size.w;
-
-        // apply separation var and offsets
-        bl_offset += (PLURBLE_TEXT_SEPARATION_HORIZ / 2);
-        text_draw_box.origin.x += ((PLURBLE_TEXT_SEPARATION_HORIZ + 1) / 2);
+        // adjust size if we're also making room for BL, then align to right edge
+        if (draw_bl) { text_draw_box.size.w = br_size.w; }
+        grect_align(&text_draw_box, &subtitle_encompassing_bounds, GAlignRight, false);
 
         graphics_draw_text(
             ctx,
@@ -158,7 +190,7 @@ void draw_frontable_cell_custom(
         );
     }
 
-    // bottom left text measuring / drawing
+    // bottom left text drawing
     if (draw_bl) {
         GTextAlignment bl_alignment =
             (!draw_br)
@@ -167,16 +199,10 @@ void draw_frontable_cell_custom(
                 ? GTextAlignmentRight
                 : GTextAlignmentLeft;
 
-        text_size = graphics_text_layout_get_content_size(
-            bl_text,
-            sub_font,
-            bounds,
-            GTextOverflowModeTrailingEllipsis,
-            bl_alignment
-        );
-        text_draw_box.size.h = text_size.h;
-        text_draw_box.size.w = bounds.size.w - bl_offset;
-        text_draw_box.origin.x = bounds.origin.x;
+        // adjust size if we're also making room for BR, then align to left edge
+        if (draw_br) { text_draw_box.size.w = bl_size.w; }
+        grect_align(&text_draw_box, &subtitle_encompassing_bounds, GAlignLeft, false);
+
         graphics_draw_text(
             ctx,
             bl_text,

@@ -46,8 +46,6 @@ struct FrontableMenu {
 // ~~~ HELPER FUNCTIONS ~~~
 
 static void update_selected_highlight(FrontableMenu* menu, uint16_t index) {
-    printf("update selected highlight called");
-
     GColor color = settings_get_global_accent();
 
     const IndexList* frontables = frontable_menu_get_frontables(menu);
