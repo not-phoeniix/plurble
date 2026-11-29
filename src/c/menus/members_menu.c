@@ -79,6 +79,16 @@ static void draw_cell(FrontableMenu* menu, GContext* ctx, const Layer* cell_laye
     draw_menu_color_tag(tag_color, bounds, ctx);
 }
 
+static void update_colors(GColor bg, GColor accent) {
+    if (root_initialized && groups_initialized) {
+        frontable_menu_set_group_color(root_menu, bg);
+        frontable_menu_update_colors(root_menu, bg);
+        for (uint16_t i = 0; i < num_groups; i++) {
+            frontable_menu_update_colors(menus[i], bg);
+        }
+    }
+}
+
 static void root_init() {
     index_list_create(&hidden_root_index_list);
 
@@ -101,6 +111,7 @@ static void root_init() {
     }
 
     root_menu = frontable_menu_create(callbacks, group_data);
+    settings_register_update_color_callback(update_colors);
 }
 
 static void root_deinit() {
@@ -200,16 +211,6 @@ void members_menu_deinit() {
     if (groups_initialized) {
         groups_deinit();
         groups_initialized = false;
-    }
-}
-
-static void update_colors(GColor bg, GColor accent) {
-    if (root_initialized && groups_initialized) {
-        frontable_menu_set_group_color(root_menu, bg);
-        frontable_menu_update_colors(root_menu, bg);
-        for (uint16_t i = 0; i < num_groups; i++) {
-            frontable_menu_update_colors(menus[i], bg);
-        }
     }
 }
 

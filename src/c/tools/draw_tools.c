@@ -102,7 +102,7 @@ void draw_frontable_cell_custom(
     text_draw_box.size.h = text_size.h;
     if (!draw_br && !draw_bl) {
         // unsure why but text seems more centered by offsetting
-        //   by 2/3's the height rather than half . whatever . 
+        //   by 2/3's the height rather than half . whatever .
         //   i don't question it <3 you can do whatever PebbleOS <3
         text_draw_box.origin.y = middle_line - (text_size.h * 2 / 3);
     } else {
@@ -206,23 +206,27 @@ void draw_frontable_text_full(
     }
 
     // in format "HHH:MM:SS"
-    char time_fronting_str[16] = {'\0'};
+    static char time_fronting_str[16] = {'\0'};
+    strncpy(time_fronting_str, "...", sizeof(time_fronting_str));
     if (draw_time) {
         time_t time_now = 0;
         time_ms(&time_now, NULL);
 
-        uint32_t diff = time_now - cache_get_frontables()->f_time_started_fronting[f];
+        uint32_t time_started = cache_get_frontables()->f_time_started_fronting[f];
+        uint32_t diff = time_now - time_started;
         uint32_t hours = diff / 60 / 60;
         uint32_t minutes = (diff - (hours * 60 * 60)) / 60;
         uint32_t seconds = (diff - (minutes * 60) - (hours * 60 * 60));
-        snprintf(
-            time_fronting_str,
-            sizeof(time_fronting_str),
-            "%lu:%02lu:%02lu",
-            hours,
-            minutes,
-            seconds
-        );
+        if (time_started != 0) {
+            snprintf(
+                time_fronting_str,
+                sizeof(time_fronting_str),
+                "%lu:%02lu:%02lu",
+                hours,
+                minutes,
+                seconds
+            );
+        }
     }
 
     draw_frontable_cell_custom(

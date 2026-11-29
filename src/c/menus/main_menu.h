@@ -7,5 +7,4 @@ void main_menu_deinit();
 void main_menu_mark_members_loaded();
 void main_menu_mark_custom_fronts_loaded();
 void main_menu_mark_fronters_loaded();
-void main_menu_update_fronters_subtitle();
 void main_menu_update_fetch_status(bool fetching);

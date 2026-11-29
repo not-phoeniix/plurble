@@ -53,7 +53,6 @@ static void init() {
     // push the appropriate menu depending on current watch connection status
     connection_handler(connection_service_peek_pebble_app_connection());
 
-    main_menu_update_fronters_subtitle();
     main_menu_update_fetch_status(true);
 }
 

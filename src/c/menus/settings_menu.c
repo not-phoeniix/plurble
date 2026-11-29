@@ -235,7 +235,7 @@ static void window_unload() {
     status_bar_layer = NULL;
 }
 
-void settings_menu_push() {
+void settings_menu_push(bool animated) {
     if (window == NULL) {
         window = window_create();
         window_set_window_handlers(
@@ -247,7 +247,7 @@ void settings_menu_push() {
         );
     }
 
-    window_stack_push(window, true);
+    window_stack_push(window, animated);
 }
 
 void settings_menu_deinit() {

@@ -4,6 +4,7 @@
 #include "../prefs.h"
 #include "../tools/draw_tools.h"
 #include "frontable_menu.h"
+#include <pebble.h>
 
 static FrontableMenu* menu = NULL;
 static TextLayer* text_layer = NULL;
@@ -105,7 +106,7 @@ static void update_colors(GColor bg, GColor accent) {
     }
 }
 
-void current_fronters_menu_push() {
+void current_fronters_menu_push(bool animated) {
     if (menu == NULL) {
         MemberMenuCallbacks callbacks = {
             .draw_row = draw_row,
@@ -126,7 +127,7 @@ void current_fronters_menu_push() {
     }
 
     current_fronters_menu_update_is_empty();
-    frontable_menu_window_push(menu, false, true);
+    frontable_menu_window_push(menu, false, animated);
 }
 
 void current_fronters_menu_deinit() {

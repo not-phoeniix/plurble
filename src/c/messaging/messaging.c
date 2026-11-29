@@ -403,7 +403,6 @@ static void update_cached_groups_and_frontables() {
 
 static void flush_cache_current_fronters() {
     cache_queue_flush_current_fronters();
-    main_menu_update_fronters_subtitle();
     current_fronters_menu_update_is_empty();
 }
 
