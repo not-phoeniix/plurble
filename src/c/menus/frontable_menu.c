@@ -33,6 +33,8 @@ struct FrontableMenu {
     ActionMenuLevel* non_fronting_action_level;
     ActionMenuLevel* fronting_action_level;
     ActionMenuConfig action_menu_config;
+    // "Remove all but . from front"
+    char action_all_but_certain_label[FRONTABLE_NAME_LENGTH + 32];
 
     Layer* status_bar_layer;
 
@@ -250,14 +252,19 @@ static void action_remove_from_front(ActionMenu* action_menu, const ActionMenuIt
     messaging_remove_from_front(menu->selected_f);
 }
 
+static void action_remove_all_but_certain_from_front(ActionMenu* action_menu, const ActionMenuItem* action, void* context) {
+    FrontableMenu* menu = (FrontableMenu*)context;
+    messaging_set_as_front(menu->selected_f);
+}
+
 static void action_menu_setup(FrontableMenu* menu) {
     menu->non_fronting_action_level = action_menu_level_create(2);
-
     action_menu_level_add_action(menu->non_fronting_action_level, "Set as front", action_set_as_front, NULL);
     action_menu_level_add_action(menu->non_fronting_action_level, "Add to front", action_add_to_front, NULL);
 
-    menu->fronting_action_level = action_menu_level_create(1);
+    menu->fronting_action_level = action_menu_level_create(2);
     action_menu_level_add_action(menu->fronting_action_level, "Remove from front", action_remove_from_front, NULL);
+    action_menu_level_add_action(menu->fronting_action_level, menu->action_all_but_certain_label, action_remove_all_but_certain_from_front, NULL);
 
     menu->action_menu_config = (ActionMenuConfig) {
         .root_level = menu->non_fronting_action_level,
@@ -324,6 +331,12 @@ static void select_frontable(FrontableMenu* menu, Frontable f) {
 
     // change popup root level depending on if frontable is fronting or not
     if (frontable_get_is_fronting(fs, f)) {
+        snprintf(
+            menu->action_all_but_certain_label,
+            sizeof(menu->action_all_but_certain_label),
+            "Remove all but %s from front",
+            frontable_get_name(fs, f)
+        );
         menu->action_menu_config.root_level = menu->fronting_action_level;
     } else {
         menu->action_menu_config.root_level = menu->non_fronting_action_level;
