@@ -22,8 +22,6 @@ function customClay(this: ClayConfig) {
     const clayConfig = this;
 
     function showCurrentBackendOptions(self: any) {
-        console.log("showCurrentbackendOptions called...");
-
         let currentBackendStr = "unknown";
 
         if (self) {
@@ -31,8 +29,6 @@ function customClay(this: ClayConfig) {
         } else {
             console.warn("WARNING: showCurrentBackendOptions' \"self\" is falsy! backend str is unset!");
         }
-
-        console.log(`current backend str: "${currentBackendStr}"`);
 
         // find all grouped items, show all matching and hide non matching
         clayConfig.getAllItems().forEach((item: any) => {
