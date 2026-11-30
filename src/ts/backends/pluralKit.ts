@@ -1,5 +1,6 @@
 import { APIImpl, ConfigLayout, Group } from "../types";
 import * as utils from "../utils";
+import * as cache from "../cache";
 
 const FETCH_URL = "https://api.pluralkit.me/v2/";
 const FETCH_TEMPLATE = Object.freeze({
@@ -42,8 +43,6 @@ interface GroupMessage {
 // === SIMPLE GET STUFF ===================================
 
 async function fetchGetUID() {
-    console.log("hello freak");
-
     const { jsonData } = await utils.fetch<SystemMessage>({
         ...FETCH_TEMPLATE,
         url: FETCH_URL + "systems/@me",
@@ -86,17 +85,27 @@ async function fetchGetCurrentFronters(uid: string) {
         return [];
     }
 
+    const cachedMembers = cache.getCurrentFronts();
+
     return jsonData.members.map(member => {
         if (typeof member !== "object") {
             return undefined;
         }
 
-        return {
-            frontableApiUid: member.uuid,
-            frontableHash: utils.genHash(member.uuid),
-            startTime: new Date(jsonData.timestamp).getTime(),
-            // endTime: 0,
-        };
+        const frontableApiUid = member.uuid;
+        const frontableHash = utils.genHash(member.uuid);
+        let startTime = new Date(jsonData.timestamp).getTime();
+
+        // use time from previous entry if fronter was already fronting
+        //   (pluralKit doesn't have unique per-fronter times, 
+        //   just total time for entire entry for everyone, so i'm
+        //   tryna emulate that here by summing up previous entries)
+        const cachedMember = cachedMembers?.find(m => m.frontableHash === frontableHash);
+        if (cachedMember?.startTime) {
+            startTime = cachedMember.startTime;
+        }
+
+        return { frontableApiUid, frontableHash, startTime };
     }).filter(e => e !== undefined);
 }
 
@@ -155,12 +164,24 @@ async function fetchSetCurrentFronters(uid: string, toAddApiUids: string[]) {
     }
 
     const members = jsonData.members as MemberMessage[];
+    const cachedMembers = cache.getCurrentFronts();
 
-    return members.map(m => ({
-        frontableApiUid: m.uuid,
-        frontableHash: utils.genHash(m.uuid),
-        startTime: new Date(jsonData.timestamp).getTime(),
-    }));
+    return members.map(m => {
+        const frontableApiUid = m.uuid;
+        const frontableHash = utils.genHash(m.uuid);
+        let startTime = new Date(jsonData.timestamp).getTime();
+
+        // use time from previous entry if fronter was already fronting
+        //   (pluralKit doesn't have unique per-fronter times, 
+        //   just total time for entire entry for everyone, so i'm
+        //   tryna emulate that here by summing up previous entries)
+        const cachedMember = cachedMembers?.find(cm => cm.frontableHash === frontableHash);
+        if (cachedMember?.startTime) {
+            startTime = cachedMember.startTime;
+        }
+
+        return { frontableApiUid, frontableHash, startTime };
+    });
 }
 
 // === CONFIG STUFF =======================================
