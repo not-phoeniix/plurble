@@ -5,7 +5,6 @@
 #include "../menus/error_menu.h"
 #include "../menus/main_menu.h"
 #include "../menus/members_menu.h"
-#include "../menus/settings_menu.h"
 #include "../menus/setup_prompt_menu.h"
 #include "../tools/string_tools.h"
 #include <pebble.h>
@@ -398,7 +397,7 @@ static void update_cached_groups_and_frontables() {
     main_menu_mark_fronters_loaded();
     main_menu_mark_custom_fronts_loaded();
     main_menu_update_fetch_status(false);
-    settings_menu_confirm_frontable_fetch();
+    main_menu_confirm_frontable_fetch();
 }
 
 static void flush_cache_current_fronters() {

@@ -8,21 +8,17 @@
 
 #define MENU_INDEX_SHOWGROUPS 0
 #define MENU_INDEX_COMPACT 1
-#define MENU_INDEX_REFETCH_DATA 2
-#define MENU_INDEX_CLEAR_CACHE 3
+#define MENU_INDEX_CLEAR_CACHE 2
 
-#define MENU_ITEM_COUNT 4
+#define MENU_ITEM_COUNT 3
 
 static Window* window = NULL;
 static SimpleMenuLayer* simple_menu_layer = NULL;
 static SimpleMenuItem items[MENU_ITEM_COUNT];
 static SimpleMenuSection sections[1];
 static Layer* status_bar_layer = NULL;
-static bool can_fetch_members = true;
 static bool confirm_clear_cache = false;
 static AppTimer* confirm_clear_cache_timer = NULL;
-static AppTimer* fetch_timeout_timer = NULL;
-static char fetch_subtitle[64] = "Re-fetch from API...";
 
 static void status_bar_update_proc(Layer* layer, GContext* ctx) {
     GColor bg = settings_get()->background_color;
@@ -33,36 +29,6 @@ static void status_bar_update_proc(Layer* layer, GContext* ctx) {
         gcolor_legible_over(bg),
         ctx
     );
-}
-
-static void reset_fetch_name_callback(void* data) {
-    strncpy(fetch_subtitle, "Re-fetch from API...", sizeof(fetch_subtitle));
-    can_fetch_members = true;
-
-    if (simple_menu_layer != NULL) {
-        layer_mark_dirty(simple_menu_layer_get_layer(simple_menu_layer));
-    }
-}
-
-static void fetch_timeout_name_callback(void* data) {
-    strncpy(fetch_subtitle, "Fetch timed out :(", sizeof(fetch_subtitle));
-    if (simple_menu_layer != NULL) {
-        layer_mark_dirty(simple_menu_layer_get_layer(simple_menu_layer));
-    }
-
-    fetch_timeout_timer = NULL;
-
-    app_timer_register(4000, reset_fetch_name_callback, NULL);
-}
-
-void settings_menu_confirm_frontable_fetch() {
-    if (fetch_timeout_timer != NULL) {
-        app_timer_cancel(fetch_timeout_timer);
-        fetch_timeout_timer = NULL;
-    }
-
-    strncpy(fetch_subtitle, "Fetched :D", sizeof(fetch_subtitle));
-    app_timer_register(2000, reset_fetch_name_callback, NULL);
 }
 
 static void reset_cache_confirm(void* data) {
@@ -95,15 +61,6 @@ static void toggle_show_groups() {
     members_menu_refresh_groupless_members();
 }
 
-static void fetch_members() {
-    if (can_fetch_members) {
-        messaging_fetch_data();
-        strncpy(fetch_subtitle, "Fetching...", sizeof(fetch_subtitle));
-        can_fetch_members = false;
-        fetch_timeout_timer = app_timer_register(10000, fetch_timeout_name_callback, NULL);
-    }
-}
-
 static void clear_cache() {
     if (!confirm_clear_cache) {
         items[MENU_INDEX_CLEAR_CACHE].subtitle = "Click to confirm";
@@ -130,10 +87,6 @@ static void select(int index, void* context) {
                 &settings_get()->compact_member_list,
                 MENU_INDEX_COMPACT
             );
-            break;
-
-        case MENU_INDEX_REFETCH_DATA:
-            fetch_members();
             break;
 
         case MENU_INDEX_CLEAR_CACHE:
@@ -178,13 +131,6 @@ static void window_load() {
         .subtitle = settings_get()->compact_member_list ? "True" : "False",
         .icon = NULL,
         .callback = select
-    };
-
-    items[MENU_INDEX_REFETCH_DATA] = (SimpleMenuItem) {
-        .title = "Refresh Data",
-        .subtitle = fetch_subtitle,
-        .icon = NULL,
-        .callback = select,
     };
 
     items[MENU_INDEX_CLEAR_CACHE] = (SimpleMenuItem) {
@@ -235,7 +181,7 @@ static void window_unload() {
     status_bar_layer = NULL;
 }
 
-void settings_menu_push(bool animated) {
+void settings_menu_push() {
     if (window == NULL) {
         window = window_create();
         window_set_window_handlers(
@@ -247,7 +193,7 @@ void settings_menu_push(bool animated) {
         );
     }
 
-    window_stack_push(window, animated);
+    window_stack_push(window, true);
 }
 
 void settings_menu_deinit() {
