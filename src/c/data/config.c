@@ -21,6 +21,7 @@ static void set_defaults() {
     settings.show_pronouns = true;
     settings.show_time_fronting = true;
     settings.show_secondary_time_fronting = true;
+    // settings.show_pfp = false;
     strncpy(settings.custom_front_text, "[custom]", sizeof(settings.custom_front_text));
 }
 

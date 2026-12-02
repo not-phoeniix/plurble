@@ -58,6 +58,8 @@ static IndexList members;
 static IndexList custom_fronts;
 static IndexList current_fronters;
 static GroupSystem groups;
+static uint8_t* pfp_bitmap_data;
+static GBitmap* pfp_bitmap;
 
 static CurrentFrontData* current_fronter_queue = NULL;
 static uint16_t current_fronter_queue_count = 0;
@@ -148,6 +150,22 @@ void cache_set_group_count(uint16_t count) {
 
 void cache_clear_groups() {
     group_system_clear(&groups);
+}
+
+void cache_set_pfp_pixel(uint8_t argb, uint16_t i) {
+    pfp_bitmap_data[i] = argb;
+}
+
+const GBitmap* cache_get_pfp_bitmap() {
+    return pfp_bitmap;
+}
+
+void cache_clear_pfp() {
+    memset(
+        pfp_bitmap_data,
+        0,
+        sizeof(pfp_bitmap_data[0]) * FRONTABLE_PFP_SIZE * FRONTABLE_PFP_SIZE
+    );
 }
 
 void cache_update_frontable_lists() {
@@ -537,6 +555,23 @@ void frontable_cache_init() {
     index_list_create(&custom_fronts);
     index_list_create(&current_fronters);
 
+    pfp_bitmap_data = malloc(sizeof(uint8_t) * FRONTABLE_PFP_SIZE * FRONTABLE_PFP_SIZE);
+    pfp_bitmap = gbitmap_create_blank(
+        GSize(FRONTABLE_PFP_SIZE, FRONTABLE_PFP_SIZE),
+        GBitmapFormat8Bit
+    );
+    gbitmap_set_data(
+        pfp_bitmap,
+        pfp_bitmap_data,
+        GBitmapFormat8Bit,
+        sizeof(uint8_t) * FRONTABLE_PFP_SIZE,
+        false
+    );
+    gbitmap_set_bounds(
+        pfp_bitmap,
+        GRect(0, 0, FRONTABLE_PFP_SIZE, FRONTABLE_PFP_SIZE)
+    );
+
     current_fronter_queue = malloc(sizeof(CurrentFrontData) * CURRENT_FRONTER_QUEUE_SIZE);
     current_fronter_queue_count = 0;
 }
@@ -552,6 +587,9 @@ void frontable_cache_deinit() {
     index_list_destroy(&members);
     index_list_destroy(&custom_fronts);
     index_list_destroy(&current_fronters);
+
+    free(pfp_bitmap_data);
+    gbitmap_destroy(pfp_bitmap);
 
     free(current_fronter_queue);
     current_fronter_queue = NULL;

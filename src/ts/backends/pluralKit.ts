@@ -15,10 +15,11 @@ const FETCH_TEMPLATE = Object.freeze({
 interface MemberMessage {
     uuid: string;
     name: string;
-    display_name: string;
+    display_name?: string;
     // FF00FF (no #)
-    color: string;
-    pronouns: string;
+    color?: string;
+    pronouns?: string;
+    avatar_url?: string;
 }
 
 interface SystemMessage {
@@ -65,8 +66,9 @@ async function fetchGetAllFrontables(uid: string) {
 
     return jsonData.map(msg => ({
         name: msg.name,
-        color: `#${msg.color}`,
+        color: (msg.color) ? `#${msg.color}` : undefined,
         pronouns: msg.pronouns,
+        avatarUrl: msg.avatar_url,
         archived: false,
         apiUid: msg.uuid,
         hash: utils.genHash(msg.uuid),

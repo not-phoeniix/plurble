@@ -62,6 +62,9 @@ export interface AppMessageDesc {
     NumCurrentFrontersInBatch?: number;
     CurrentFronter?: number[];
     CurrentFrontStartTime?: number[];
+    NumPfpPixels?: number;
+    NumPfpPixelsInBatch?: number;
+    PfpPixel?: number[];
 
     NumTotalFrontables?: number;
     NumFrontablesInBatch?: number;

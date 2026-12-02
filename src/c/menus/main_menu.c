@@ -64,8 +64,10 @@ static void update_and_mark_layers_dirty() {
         }
     }
 
-    layer_mark_dirty(main_layer);
-    if (dropdown_open) {
+    if (main_layer != NULL) {
+        layer_mark_dirty(main_layer);
+    }
+    if (dropdown_open && dropdown_layer != NULL) {
         layer_mark_dirty(dropdown_layer);
     }
 }
@@ -136,7 +138,7 @@ static void close_dropdown(bool animate) {
     update_and_mark_layers_dirty();
 }
 
-static void pop() {
+static void exit_app() {
     window_stack_pop(false);
 }
 
@@ -153,7 +155,7 @@ static void dropdown_items_init() {
 
     dropdown_items[dropdown_item_count++] = (DropdownItem) {
         .label = "Exit app",
-        .on_selected = pop,
+        .on_selected = exit_app,
     };
 }
 
@@ -378,6 +380,14 @@ static void main_layer_update_proc(Layer* layer, GContext* ctx) {
             PLURBLE_MAIN_MENU_DOT_RADIUS
         );
     }
+
+    GRect pfp_rect = GRect(0, 0, FRONTABLE_PFP_SIZE, FRONTABLE_PFP_SIZE);
+    grect_align(&pfp_rect, &padded_bounds, GAlignBottomRight, false);
+    graphics_draw_bitmap_in_rect(
+        ctx,
+        cache_get_pfp_bitmap(),
+        pfp_rect
+    );
 }
 
 static void dropdown_layer_update_proc(Layer* layer, GContext* ctx) {

@@ -22,6 +22,10 @@ void cache_replace_group(const GroupData* data, Group g);
 void cache_set_group_count(uint16_t count);
 void cache_clear_groups();
 
+void cache_set_pfp_pixel(uint8_t argb, uint16_t i);
+const GBitmap* cache_get_pfp_bitmap();
+void cache_clear_pfp();
+
 void cache_update_frontable_lists();
 void cache_queue_add_current_fronter(uint32_t hash, uint32_t start_time);
 void cache_queue_flush_current_fronters();

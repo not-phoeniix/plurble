@@ -245,6 +245,8 @@ static bool handle_api_current_fronts(DictionaryIterator* iter) {
             total_current_fronters
         );
 
+        cache_clear_pfp();
+
         current_fronts_being_sent = true;
     }
 
@@ -386,6 +388,67 @@ static bool handle_api_groups(DictionaryIterator* iter) {
     return false;
 }
 
+// returns whether or not data has finished sending
+static bool handle_api_pixels(DictionaryIterator* iter) {
+    // using regular ints here so APP_LOG printf doesn't yell at me lol
+    static int pixel_counter = 0;
+    static int total_pixels = 0;
+
+    Tuple* num_pixels = dict_find(iter, MESSAGE_KEY_NumPfpPixels);
+    if (num_pixels != NULL) {
+        total_pixels = num_pixels->value->int32;
+        pixel_counter = 0;
+
+        APP_LOG(
+            APP_LOG_LEVEL_INFO,
+            "Identified start of pixel message sequence, expected total transfer count: %d",
+            pixel_counter
+        );
+    }
+
+    // handle current fronters byte data being sent
+    Tuple* pixels = dict_find(iter, MESSAGE_KEY_PfpPixel);
+    Tuple* pixel_batch_size = dict_find(iter, MESSAGE_KEY_NumPfpPixelsInBatch);
+    if (pixels != NULL) {
+        int32_t batch_size = pixel_batch_size->value->int32;
+
+        uint8_t* pixel_byte_arr = pixels->value->data;
+
+        for (int32_t i = 0; i < batch_size; i++) {
+            uint8_t pixel = pixel_byte_arr[i];
+
+            cache_set_pfp_pixel(pixel, pixel_counter);
+
+            pixel_counter++;
+
+            static uint16_t percent_prev = 1000;
+            uint16_t percent = (uint16_t)((pixel_counter / (float)total_pixels) * 100);
+            if (percent % 10 == 0 && percent != percent_prev) {
+                APP_LOG(
+                    APP_LOG_LEVEL_DEBUG,
+                    "Image send progress: %u\%",
+                    percent
+                );
+            }
+            percent_prev = percent;
+        }
+    }
+
+    if (
+        (pixel_counter >= total_pixels && total_pixels != 0) ||
+        (num_pixels != NULL && total_pixels == 0)
+    ) {
+        APP_LOG(APP_LOG_LEVEL_INFO, "All pixels recieved!");
+
+        total_pixels = 0;
+        pixel_counter = 0;
+
+        return true;
+    }
+
+    return false;
+}
+
 static void update_cached_groups_and_frontables() {
     members_menu_remove_groups();
     cache_update_frontable_lists();
@@ -419,6 +482,8 @@ static void handle_api_inbox(DictionaryIterator* iter, ClaySettings* settings, b
     if (handle_api_current_fronts(iter)) {
         current_fronts_dirty = true;
     }
+
+    handle_api_pixels(iter);
 
     // data flushing has two situations:
     //   either all data is being sent

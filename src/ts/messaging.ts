@@ -1,15 +1,15 @@
 import { AppMessageDesc, Frontable, FrontEntry, Group, Member } from "./types";
 import * as utils from "./utils";
 
-//! NOTE: make sure these match up with the #defines in 
-//!   frontable_system.h & group_system.h <3
+//! NOTE: make sure these match up with the #defines in prefs.h <3
 const FRONTABLES_PER_MESSAGE = 32;
 const CURRENT_FRONTS_PER_MESSAGE = 16;
 const GROUPS_PER_MESSAGE = 32;
+const PIXELS_PER_MESSAGE = 512;
 const FRONTABLE_NAME_LENGTH = 32;
 const FRONTABLE_PRONOUNS_LENGTH = 16;
 const GROUP_NAME_LENGTH = 32;
-const FRONTABLE_SYSTEM_MAX_FRONTABLES = 400;
+const FRONTABLE_SYSTEM_MAX_FRONTABLES = 200;
 const GROUP_SYSTEM_MAX_GROUPS = 32;
 const DELIMETER = ';';
 const DEFAULT_COLOR = "#000000";
@@ -227,7 +227,39 @@ function assembleCurrentFrontMessages(currentFronters: FrontEntry[]) {
     return messages;
 }
 
-export async function sendFrontablesToWatch(frontables: Frontable[], groups: Group[]): Promise<void> {
+function assembleFirstFronterPixelMessages(argbColorArr: Uint8Array) {
+    const numPixels = utils.PFP_COMPRESSED_SIZE * utils.PFP_COMPRESSED_SIZE;
+    const numMessages = Math.ceil(numPixels / PIXELS_PER_MESSAGE);
+
+    const messages: AppMessageDesc[] = [];
+
+    let pixelOffset = 0;
+    let pixelsRemaining = numPixels;
+    for (let i = 0; i < numMessages; i++) {
+        const batchSize = Math.min(pixelsRemaining, PIXELS_PER_MESSAGE);
+
+        const toSend = [];
+        for (let j = 0; j < batchSize; j++) {
+            toSend.push(argbColorArr[pixelOffset + j]);
+        }
+
+        const msg: AppMessageDesc = {
+            PfpPixel: toSend,
+            NumPfpPixelsInBatch: batchSize,
+        };
+
+        if (i == 0) {
+            msg.NumPfpPixels = numPixels;
+        }
+
+        messages.push(msg);
+        pixelOffset += batchSize;
+    }
+
+    return messages;
+}
+
+export async function sendFrontablesToWatch(frontables: Frontable[], groups: Group[]) {
     const messages = assembleFrontableMessages(frontables, groups);
 
     for (let msg of messages) {
@@ -239,7 +271,7 @@ export async function sendFrontablesToWatch(frontables: Frontable[], groups: Gro
     }
 }
 
-export async function sendCurrentFrontersToWatch(currentFronters: FrontEntry[]): Promise<void> {
+export async function sendCurrentFrontersToWatch(currentFronters: FrontEntry[]) {
     const messages = assembleCurrentFrontMessages(currentFronters);
 
     for (let msg of messages) {
@@ -251,7 +283,7 @@ export async function sendCurrentFrontersToWatch(currentFronters: FrontEntry[]):
     }
 }
 
-export async function sendGroupsToWatch(groups: Group[]): Promise<void> {
+export async function sendGroupsToWatch(groups: Group[]) {
     const messages = assembleGroupMessages(groups);
 
     for (const msg of messages) {
@@ -263,11 +295,23 @@ export async function sendGroupsToWatch(groups: Group[]): Promise<void> {
     }
 }
 
+export async function sendPfpPixelsToWatch(argbColorArr: Uint8Array) {
+    const messages = assembleFirstFronterPixelMessages(argbColorArr);
+
+    for (const msg of messages) {
+        await PebbleTS.sendAppMessage(msg)
+            .then(
+                () => console.log("Pixel data successfully sent !!"),
+                (reason) => console.log("Pixel data sending failed !! reason: " + reason),
+            );
+    }
+}
+
 export async function sendDataBatchToWatch(
     frontables: Frontable[],
     currentFronters: FrontEntry[],
-    groups: Group[],
-): Promise<void> {
+    groups: Group[]
+) {
     const messages: AppMessageDesc[] = [];
 
     // assemble and merge frontable messages

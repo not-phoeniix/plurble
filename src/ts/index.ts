@@ -2,6 +2,7 @@ import * as cache from "./cache";
 import * as messaging from "./messaging";
 import * as sorting from "./sorting";
 import * as config from "./config";
+import * as utils from "./utils";
 import { Member, AppMessageDesc, Frontable, Group, FrontEntry, APIImpl } from "./types";
 import { version } from "../../package.json";
 
@@ -73,7 +74,7 @@ async function fetchFrontables(backend: APIImpl, uid: string, useCache: boolean,
     return frontables;
 }
 
-async function fetchAndSendCurrentFronts(backend: APIImpl, uid: string): Promise<FrontEntry[]> {
+async function fetchCurrentFronts(backend: APIImpl, uid: string): Promise<FrontEntry[]> {
     let currentFronters = await backend.endpoints.fetchGetCurrentFronters(uid);
     currentFronters = sorting.sortCurrentFronts(currentFronters);
     cache.cacheCurrentFronts(currentFronters);
@@ -117,6 +118,30 @@ async function fetchGroups(backend: APIImpl, uid: string, useCache: boolean): Pr
     return groups;
 }
 
+async function fetchAndSendFirstPfp(frontables: Frontable[], currentFronts: FrontEntry[]) {
+    if (currentFronts.length === 0) {
+        console.log("WARNING: current fronts array length is 0!!!!");
+        return;
+    }
+
+    const { frontableHash } = currentFronts[0];
+    const f = frontables.find(f => f.hash === frontableHash);
+
+    if (f?.avatarUrl) {
+        console.log(`fetching avatar pfp url '${f.avatarUrl}'...`);
+
+        return utils.fetchImageCanvas(f.avatarUrl)
+            .then(desc => utils.compressImageData(desc, utils.BAYER_DITHER_4X4))
+            .then(messaging.sendPfpPixelsToWatch)
+            .then(() => console.log("fetched and sent pfp data to wach!"))
+            .catch(console.error);
+    } else if (f) {
+        console.log(`pfp search failed, url for '${f.name}' is falsy!`);
+    } else {
+        console.warn(`WARN: pfp search failed, could not find frontable with hash ${frontableHash}!`);
+    }
+}
+
 async function fetchAndSendAllData(backend: APIImpl, uid: string, useCache: boolean) {
     const groupPromise = fetchGroups(backend, uid, useCache);
 
@@ -133,12 +158,15 @@ async function fetchAndSendAllData(backend: APIImpl, uid: string, useCache: bool
                 return !((frontable as Member).archived);
             });
         }),
-        fetchAndSendCurrentFronts(backend, uid).then(c => {
+        fetchCurrentFronts(backend, uid).then(c => {
             currentFronters = c;
         }),
     ]);
 
-    await messaging.sendDataBatchToWatch(frontables, currentFronters, groups);
+    await Promise.all([
+        messaging.sendDataBatchToWatch(frontables, currentFronters, groups),
+        fetchAndSendFirstPfp(cache.getAllFrontables()!, cache.getCurrentFronts()!),
+    ]);
 }
 
 // ~~~ init functions ~~~
@@ -296,6 +324,12 @@ Pebble.addEventListener("appmessage", async (e) => {
                     if (entries !== undefined) {
                         cache.cacheCurrentFronts(entries);
                         messaging.sendCurrentFrontersToWatch(entries);
+
+                        fetchAndSendFirstPfp(
+                            cache.getAllFrontables()!,
+                            cache.getCurrentFronts()!
+                        );
+
                     } else {
                         console.warn("WARNING: backend set fronters replied with undefined!!");
                     }
