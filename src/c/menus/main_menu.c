@@ -271,6 +271,7 @@ static void main_layer_update_proc(Layer* layer, GContext* ctx) {
             FRONTABLE_PFP_SIZE,
             origin,
             scale,
+            main_layer,
             ctx
         );
     }

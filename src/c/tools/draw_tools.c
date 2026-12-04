@@ -362,33 +362,83 @@ void draw_menu_color_tag(GColor color, GRect layer_bounds, GContext* ctx) {
     graphics_fill_rect(ctx, tag_rect, 0, GCornerNone);
 }
 
+// https://developer.repebble.com/guides/graphics-and-animations/framebuffer-graphics/#getting-and-setting-pixels
+static void bmp_set_pixel(GBitmapDataRowInfo row_info, GPoint point, uint8_t argb) {
+#if defined(PBL_COLOR)
+
+    memset(&row_info.data[point.x], argb, sizeof(argb));
+
+#elif defined(PBL_BW)
+
+    static const uint8_t GREY_DITHER_MASK[] = {
+        0, 1,
+        1, 0
+    };
+
+    static const uint8_t MAX_LUMINANCE = 0b11 * 3;
+    static const uint8_t WHITE_CUTOFF = MAX_LUMINANCE - 3;
+    static const uint8_t BLACK_CUTOFF = 1;
+    // channels added, scaled by alpha (max is 9, min is 0)
+    uint8_t luminance = (((argb >> 0) & 0b11) +
+                         ((argb >> 2) & 0b11) +
+                         ((argb >> 4) & 0b11)) *
+                        ((argb >> 6) & 0b11) / 0b11;
+
+    bool is_white = luminance >= WHITE_CUTOFF;
+    bool is_black = luminance <= BLACK_CUTOFF;
+    bool is_grey = !is_white && !is_black;
+    uint8_t grey_value = (GREY_DITHER_MASK[(point.y % 2) * 2 + (point.x % 2)]) * is_grey;
+    uint8_t value = is_white + (!is_white * grey_value);
+
+    // no need to reinvent the wheel lol
+    uint8_t byte = point.x / 8;
+    uint8_t bit = point.x % 8;
+    row_info.data[byte] ^= (-value ^ row_info.data[byte]) & (1 << bit);
+#endif
+}
+
+// avoid conditionals if we can <3
+#define MIN(a, b) (((a) * (a < b)) + ((b) * (a >= b)))
+#define MAX(a, b) (((a) * (a > b)) + ((b) * (a <= b)))
+
 void draw_image_scaled(
-    const uint8_t* img_data,
+    const uint8_t* img_data_argb,
     uint16_t img_width,
     uint16_t img_height,
     GPoint origin,
     uint16_t scale,
+    const Layer* layer,
     GContext* ctx
 ) {
-    // GBitmap* fb = graphics_capture_frame_buffer(ctx);
+    GBitmap* fb = graphics_capture_frame_buffer(ctx);
+    GRect layer_bounds = layer_get_bounds(layer);
 
-    uint16_t scaled_w = img_width * scale;
-    uint16_t scaled_h = img_height * scale;
+    //! NOTE: min_x,min_x,max... etc, all refer to screen-space coords
+    //!   and those screenspace coords are later translated
+    //!   into a data arr index in the inner loop level
 
-    for (uint16_t y = 0; y < scaled_h; y++) {
-        for (uint16_t x = 0; x < scaled_w; x++) {
-            // TODO: convert into framebuffer modification
-            uint16_t i = ((y / scale) * img_width + (x / scale));
-            graphics_context_set_stroke_color(
-                ctx,
-                (GColor) {img_data[i] | 0b11000000}
-            );
-            graphics_draw_pixel(
-                ctx,
-                GPoint(origin.x + x, origin.y + y)
+    // prevent iteration from exceeding framebuffer bounds
+    uint16_t bounds_max_y = layer_bounds.origin.y + layer_bounds.size.h;
+    uint16_t bounds_max_x = layer_bounds.origin.x + layer_bounds.size.w;
+    uint16_t min_y = MAX(origin.y, 0);
+    uint16_t max_y = MIN(origin.y + (img_height * scale), bounds_max_y) - 1;
+
+    for (uint16_t y = min_y; y <= max_y; y++) {
+        GBitmapDataRowInfo info = gbitmap_get_data_row_info(fb, y + layer_bounds.origin.y);
+
+        // iterate across all visible columns, clamped to be within our img bounds
+        uint16_t min_x = MAX(info.min_x, origin.x);
+        uint16_t max_x = MIN(MIN(info.max_x, origin.x + (img_width * scale)), bounds_max_x);
+
+        for (uint16_t x = min_x; x <= max_x; x++) {
+            uint16_t i = (((y - origin.y) / scale) * img_width + ((x - origin.x) / scale));
+            bmp_set_pixel(
+                info,
+                GPoint(x, y),
+                img_data_argb[i]
             );
         }
     }
 
-    // graphics_release_frame_buffer(ctx, fb);
+    graphics_release_frame_buffer(ctx, fb);
 }
