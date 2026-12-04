@@ -254,6 +254,7 @@ function assembleFirstFronterPixelMessages(argbColorArr: Uint8Array) {
 
         messages.push(msg);
         pixelOffset += batchSize;
+        pixelsRemaining -= batchSize;
     }
 
     return messages;
