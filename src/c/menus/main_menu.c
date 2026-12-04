@@ -236,12 +236,16 @@ static void main_layer_update_proc(Layer* layer, GContext* ctx) {
     graphics_context_set_fill_color(ctx, bg_color);
     graphics_fill_rect(ctx, bounds, 0, GCornerNone);
 
+    bool big_mode = cache_get_current_fronters_list()->count == 1;
     bool show_pfp = settings_get()->show_pfp &&
                     cache_get_current_fronters_list()->count > 0;
-    bool big_mode = cache_get_current_fronters_list()->count == 1;
-
 #ifdef PBL_ROUND
+    show_pfp &= big_mode;
+
     int16_t middle_line = padded_bounds.origin.y + (padded_bounds.size.h / 2);
+    if (big_mode) {
+        middle_line += FRONTABLE_PFP_SIZE * 2 / 3;
+    }
 #else
     int16_t middle_line;
     if (big_mode) {
@@ -253,15 +257,21 @@ static void main_layer_update_proc(Layer* layer, GContext* ctx) {
 
     // pfp bitmap drawing !!!
     if (show_pfp) {
-        uint16_t scale = 1 + big_mode;
+        uint16_t scale = 1 + PBL_IF_ROUND_ELSE(0, big_mode);
+
         GPoint origin = GPoint(
             padded_bounds.origin.x + padded_bounds.size.w - (FRONTABLE_PFP_SIZE * scale),
             middle_line - (FRONTABLE_PFP_SIZE * scale / 2)
         );
         if (big_mode) {
             origin = padded_bounds.origin;
-#ifdef PBL_PLATFORM_EMERY
+#ifdef PLURBLE_LARGE_SCREEN
             origin.y += STATUS_BAR_LAYER_HEIGHT;
+#endif
+
+#ifdef PBL_ROUND
+            origin.y = padded_bounds.origin.y + (padded_bounds.size.h / 2) - (FRONTABLE_PFP_SIZE * scale);
+            origin.x = padded_bounds.origin.x + (padded_bounds.size.w / 2) - (FRONTABLE_PFP_SIZE * scale / 2);
 #endif
         }
 
