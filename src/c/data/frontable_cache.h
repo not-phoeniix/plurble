@@ -22,8 +22,11 @@ void cache_replace_group(const GroupData* data, Group g);
 void cache_set_group_count(uint16_t count);
 void cache_clear_groups();
 
+void cache_pfp_init();
+void cache_pfp_deinit();
 void cache_set_pfp_pixel(uint8_t argb, uint16_t i);
 const GBitmap* cache_get_pfp_bitmap();
+const uint8_t* cache_get_pfp_data();
 void cache_clear_pfp();
 
 void cache_update_frontable_lists();
@@ -35,5 +38,5 @@ bool cache_persist_load();
 void cache_persist_delete();
 void cache_persist_print_footprint();
 
-void frontable_cache_init();
+void frontable_cache_init(bool init_pfp);
 void frontable_cache_deinit();

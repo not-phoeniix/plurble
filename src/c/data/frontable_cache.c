@@ -152,12 +152,42 @@ void cache_clear_groups() {
     group_system_clear(&groups);
 }
 
+void cache_pfp_init() {
+    pfp_bitmap_data = malloc(sizeof(uint8_t) * FRONTABLE_PFP_SIZE * FRONTABLE_PFP_SIZE);
+    pfp_bitmap = gbitmap_create_blank(
+        GSize(FRONTABLE_PFP_SIZE, FRONTABLE_PFP_SIZE),
+        GBitmapFormat8Bit
+    );
+    gbitmap_set_data(
+        pfp_bitmap,
+        pfp_bitmap_data,
+        GBitmapFormat8Bit,
+        sizeof(uint8_t) * FRONTABLE_PFP_SIZE,
+        false
+    );
+    gbitmap_set_bounds(
+        pfp_bitmap,
+        GRect(0, 0, FRONTABLE_PFP_SIZE, FRONTABLE_PFP_SIZE)
+    );
+}
+
+void cache_pfp_deinit() {
+    free(pfp_bitmap_data);
+    gbitmap_destroy(pfp_bitmap);
+    pfp_bitmap_data = NULL;
+    pfp_bitmap = NULL;
+}
+
 void cache_set_pfp_pixel(uint8_t argb, uint16_t i) {
     pfp_bitmap_data[i] = argb;
 }
 
 const GBitmap* cache_get_pfp_bitmap() {
     return pfp_bitmap;
+}
+
+const uint8_t* cache_get_pfp_data() {
+    return pfp_bitmap_data;
 }
 
 void cache_clear_pfp() {
@@ -547,7 +577,7 @@ void cache_persist_print_footprint() {
     APP_LOG(APP_LOG_LEVEL_INFO, "  TOTAL FOOTPRINT: %lu b", (uint32_t)(total_size));
 }
 
-void frontable_cache_init() {
+void frontable_cache_init(bool init_pfp) {
     frontable_system_create(FRONTABLE_SYSTEM_MAX_FRONTABLES, &frontables);
     group_system_create(GROUP_SYSTEM_MAX_GROUPS, &groups);
 
@@ -555,22 +585,9 @@ void frontable_cache_init() {
     index_list_create(&custom_fronts);
     index_list_create(&current_fronters);
 
-    pfp_bitmap_data = malloc(sizeof(uint8_t) * FRONTABLE_PFP_SIZE * FRONTABLE_PFP_SIZE);
-    pfp_bitmap = gbitmap_create_blank(
-        GSize(FRONTABLE_PFP_SIZE, FRONTABLE_PFP_SIZE),
-        GBitmapFormat8Bit
-    );
-    gbitmap_set_data(
-        pfp_bitmap,
-        pfp_bitmap_data,
-        GBitmapFormat8Bit,
-        sizeof(uint8_t) * FRONTABLE_PFP_SIZE,
-        false
-    );
-    gbitmap_set_bounds(
-        pfp_bitmap,
-        GRect(0, 0, FRONTABLE_PFP_SIZE, FRONTABLE_PFP_SIZE)
-    );
+    if (init_pfp) {
+        cache_pfp_init();
+    }
 
     current_fronter_queue = malloc(sizeof(CurrentFrontData) * CURRENT_FRONTER_QUEUE_SIZE);
     current_fronter_queue_count = 0;
@@ -588,8 +605,9 @@ void frontable_cache_deinit() {
     index_list_destroy(&custom_fronts);
     index_list_destroy(&current_fronters);
 
-    free(pfp_bitmap_data);
-    gbitmap_destroy(pfp_bitmap);
+    if (pfp_bitmap_data != NULL && pfp_bitmap != NULL) {
+        cache_pfp_deinit();
+    }
 
     free(current_fronter_queue);
     current_fronter_queue = NULL;

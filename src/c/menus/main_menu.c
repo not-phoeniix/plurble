@@ -225,12 +225,55 @@ static void main_layer_update_proc(Layer* layer, GContext* ctx) {
     GRect bounds = layer_get_bounds(layer);
     GRect padded_bounds = grect_inset(bounds, GEdgeInsets1(PLURBLE_TEXT_PADDING));
 
-    GColor bg_color = settings_get_global_accent();
+    Frontable first_f = cache_get_first_fronter();
+    GColor bg_color = settings_get()->accent_color;
+    if (first_f != FRONTABLE_INVALID) {
+        bg_color = frontable_get_color(cache_get_frontables(), first_f);
+    }
     GColor fg_color = gcolor_legible_over(bg_color);
 
     // fill background w accent color
     graphics_context_set_fill_color(ctx, bg_color);
     graphics_fill_rect(ctx, bounds, 0, GCornerNone);
+
+    bool show_pfp = settings_get()->show_pfp &&
+                    cache_get_current_fronters_list()->count > 0;
+    bool big_mode = cache_get_current_fronters_list()->count == 1;
+
+#ifdef PBL_ROUND
+    int16_t middle_line = padded_bounds.origin.y + (padded_bounds.size.h / 2);
+#else
+    int16_t middle_line;
+    if (big_mode) {
+        middle_line = padded_bounds.origin.y + (padded_bounds.size.h * 4 / 5);
+    } else {
+        middle_line = padded_bounds.origin.y + (padded_bounds.size.h / 3) - PLURBLE_TEXT_PADDING;
+    }
+#endif
+
+    // pfp bitmap drawing !!!
+    if (show_pfp) {
+        uint16_t scale = 1 + big_mode;
+        GPoint origin = GPoint(
+            padded_bounds.origin.x + padded_bounds.size.w - (FRONTABLE_PFP_SIZE * scale),
+            middle_line - (FRONTABLE_PFP_SIZE * scale / 2)
+        );
+        if (big_mode) {
+            origin = padded_bounds.origin;
+#ifdef PBL_PLATFORM_EMERY
+            origin.y += STATUS_BAR_LAYER_HEIGHT;
+#endif
+        }
+
+        draw_image_scaled(
+            cache_get_pfp_data(),
+            FRONTABLE_PFP_SIZE,
+            FRONTABLE_PFP_SIZE,
+            origin,
+            scale,
+            ctx
+        );
+    }
 
     // draw status bar
     GRect status_bar_bounds = bounds;
@@ -243,12 +286,7 @@ static void main_layer_update_proc(Layer* layer, GContext* ctx) {
         ctx
     );
 
-// draw main menu big text
-#ifdef PBL_ROUND
-    int16_t middle_line = padded_bounds.origin.y + (padded_bounds.size.h / 2);
-#else
-    int16_t middle_line = padded_bounds.origin.y + (padded_bounds.size.h / 3) - PLURBLE_TEXT_PADDING;
-#endif
+    // draw main menu big text
     GTextAlignment text_alignment = PBL_IF_ROUND_ELSE(GTextAlignmentCenter, GTextAlignmentLeft);
     int16_t big_text_block_height = 100;
     GRect first_frontable_text_bounds = {
@@ -256,9 +294,11 @@ static void main_layer_update_proc(Layer* layer, GContext* ctx) {
             padded_bounds.origin.x,
             middle_line - (big_text_block_height / 2),
         },
-        {padded_bounds.size.w, big_text_block_height}
+        {
+            padded_bounds.size.w - ((FRONTABLE_PFP_SIZE + PLURBLE_TEXT_SEPARATION_HORIZ) * show_pfp * !big_mode),
+            big_text_block_height,
+        }
     };
-    Frontable first_f = cache_get_first_fronter();
     if (first_f != FRONTABLE_INVALID) {
         draw_frontable_text_full(
             first_f,
@@ -380,14 +420,6 @@ static void main_layer_update_proc(Layer* layer, GContext* ctx) {
             PLURBLE_MAIN_MENU_DOT_RADIUS
         );
     }
-
-    GRect pfp_rect = GRect(0, 0, FRONTABLE_PFP_SIZE, FRONTABLE_PFP_SIZE);
-    grect_align(&pfp_rect, &padded_bounds, GAlignBottomRight, false);
-    graphics_draw_bitmap_in_rect(
-        ctx,
-        cache_get_pfp_bitmap(),
-        pfp_rect
-    );
 }
 
 static void dropdown_layer_update_proc(Layer* layer, GContext* ctx) {

@@ -50,6 +50,7 @@
       "NumCurrentFrontersInBatch",
       "CurrentFronter",
       "CurrentFrontStartTime",
+      "EnablePfp",
       "NumPfpPixels",
       "NumPfpPixelsInBatch",
       "PfpPixel",

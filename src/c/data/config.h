@@ -17,7 +17,7 @@ typedef struct {
     bool show_pronouns;
     bool show_time_fronting;
     bool show_secondary_time_fronting;
-    // bool show_pfp;
+    bool show_pfp;
     char custom_front_text[FRONTABLE_PRONOUNS_LENGTH];
 } ClaySettings;
 

@@ -39,7 +39,7 @@ static void init() {
     tick_manager_init();
     messaging_init();
     settings_load();
-    frontable_cache_init();
+    frontable_cache_init(settings_get()->show_pfp);
     if (cache_persist_load()) {
         main_menu_mark_members_loaded();
         main_menu_mark_custom_fronts_loaded();

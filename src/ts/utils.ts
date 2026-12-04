@@ -174,6 +174,16 @@ interface ImageDesc {
 };
 
 export async function fetchImageCanvas(url: string): Promise<ImageDesc> {
+    // only works on android phones for now 
+    //   canvas and broader browser API only
+    //   works in the android pebble app JS env
+    //   
+    // plz see:
+    // https://developer.repebble.com/guides/communication/using-pebblekit-js/#differences-in-the-pebble-mobile-app
+    if (!Image || !OffscreenCanvas) {
+        return { width: 0, height: 0, rgbData: new Uint8Array(0) };
+    }
+
     const img = new Image();
     img.src = url;
     return new Promise((resolve, reject) => {
@@ -205,7 +215,7 @@ export async function fetchImageCanvas(url: string): Promise<ImageDesc> {
     });
 }
 
-export const PFP_COMPRESSED_SIZE = 64;
+export const PFP_COMPRESSED_SIZE = 48;
 const DITHER_STRENGTH_DEFAULT = 0.3;
 
 export interface DitherAlgo {

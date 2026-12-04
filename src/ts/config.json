@@ -112,6 +112,13 @@
       },
       {
         "type": "toggle",
+        "messageKey": "EnablePfp",
+        "label": "Enable First Fronter PFP",
+        "description": "(WARNING: uses more battery, android-only) Fetches/compresses/displays the pfp of the first fronter on the main menu",
+        "defaultValue": false
+      },
+      {
+        "type": "toggle",
         "messageKey": "ShowPronouns",
         "label": "Show member pronouns",
         "description": "Whether or not to show member pronouns",

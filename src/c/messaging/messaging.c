@@ -7,6 +7,7 @@
 #include "../menus/members_menu.h"
 #include "../menus/setup_prompt_menu.h"
 #include "../tools/string_tools.h"
+#include "message_keys.auto.h"
 #include <pebble.h>
 
 #define DELIMETER ';'
@@ -104,6 +105,11 @@ static void handle_settings_inbox(DictionaryIterator* iter, ClaySettings* settin
     Tuple* custom_front_text = dict_find(iter, MESSAGE_KEY_CustomFrontText);
     if (custom_front_text != NULL) {
         strncpy(settings->custom_front_text, custom_front_text->value->cstring, sizeof(settings->custom_front_text) - 1);
+    }
+
+    Tuple* enable_pfp = dict_find(iter, MESSAGE_KEY_EnablePfp);
+    if (enable_pfp != NULL) {
+        settings->show_pfp = enable_pfp->value->int16;
     }
 }
 
@@ -422,7 +428,8 @@ static bool handle_api_pixels(DictionaryIterator* iter) {
             pixel_counter++;
 
             static uint16_t percent_prev = 1000;
-            uint16_t percent = (uint16_t)((pixel_counter / (float)total_pixels) * 100);
+            // trying to avoid floats by adding precision
+            uint16_t percent = (pixel_counter * 1000 / total_pixels) / 10;
             if (percent % 10 == 0 && percent != percent_prev) {
                 APP_LOG(
                     APP_LOG_LEVEL_DEBUG,
@@ -483,7 +490,21 @@ static void handle_api_inbox(DictionaryIterator* iter, ClaySettings* settings, b
         current_fronts_dirty = true;
     }
 
-    handle_api_pixels(iter);
+    // init/deinit pfp memory if setting changes
+    static bool show_pfp_prev = false;
+    bool show_pfp_now = settings_get()->show_pfp;
+    if (show_pfp_prev != show_pfp_now) {
+        if (show_pfp_now) {
+            cache_pfp_init();
+        } else {
+            cache_pfp_deinit();
+        }
+    }
+    show_pfp_prev = show_pfp_now;
+
+    if (settings_get()->show_pfp) {
+        handle_api_pixels(iter);
+    }
 
     // data flushing has two situations:
     //   either all data is being sent

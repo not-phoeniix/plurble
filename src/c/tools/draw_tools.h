@@ -55,3 +55,12 @@ void draw_frontable_text_compact(
 );
 
 void draw_menu_color_tag(GColor color, GRect layer_bounds, GContext* ctx);
+
+void draw_image_scaled(
+    const uint8_t* img_data,
+    uint16_t img_width,
+    uint16_t img_height,
+    GPoint origin,
+    uint16_t scale,
+    GContext* ctx
+);

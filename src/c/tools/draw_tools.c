@@ -120,10 +120,24 @@ void draw_frontable_cell_custom(
             GTextAlignmentLeft
         );
     }
+
     int16_t max_subtitle_height = (bl_size.h > br_size.h) ? bl_size.h : br_size.h;
     if ((big_text_size.h + PLURBLE_TEXT_SEPARATION_VERT + max_subtitle_height) * 2 / 3 > bounds.size.h) {
         draw_bl = false;
         draw_br = false;
+    }
+
+    // move subtitle to two lines if the sum of the widths exceed max width
+    //   and also . hide br if those two lines exceed max height
+    bool two_lines = draw_br && draw_bl &&
+                     (bl_size.w + br_size.w + PLURBLE_TEXT_SEPARATION_HORIZ) > bounds.size.w;
+    int16_t two_line_offset = 0;
+    if (two_lines) {
+        if (max_subtitle_height + br_size.h > bounds.size.h) {
+            draw_br = false;
+        } else {
+            two_line_offset = br_size.h;
+        }
     }
 
     // ~~~ main big text drawing ~~~
@@ -155,10 +169,10 @@ void draw_frontable_cell_custom(
 
     GRect subtitle_encompassing_bounds = {
         text_draw_box.origin,
-        {bounds.size.w, max_subtitle_height}
+        {bounds.size.w, max_subtitle_height + two_line_offset}
     };
 
-    text_draw_box.size.h = subtitle_encompassing_bounds.size.h;
+    text_draw_box.size.h = max_subtitle_height;
 
     // center-align and shrink encompassing bounds when aligning for center
     if (alignment == GTextAlignmentCenter && draw_bl && draw_br) {
@@ -175,9 +189,17 @@ void draw_frontable_cell_custom(
                 ? GTextAlignmentLeft
                 : GTextAlignmentRight;
 
+        if (two_lines) {
+            if (alignment == GTextAlignmentCenter) {
+                br_alignment = GTextAlignmentCenter;
+            } else {
+                br_alignment = GTextAlignmentLeft;
+            }
+        }
+
         // adjust size if we're also making room for BL, then align to right edge
-        if (draw_bl) { text_draw_box.size.w = br_size.w; }
-        grect_align(&text_draw_box, &subtitle_encompassing_bounds, GAlignRight, false);
+        if (draw_bl && !two_lines) { text_draw_box.size.w = br_size.w; }
+        grect_align(&text_draw_box, &subtitle_encompassing_bounds, GAlignBottomRight, false);
 
         graphics_draw_text(
             ctx,
@@ -200,8 +222,8 @@ void draw_frontable_cell_custom(
                 : GTextAlignmentLeft;
 
         // adjust size if we're also making room for BR, then align to left edge
-        if (draw_br) { text_draw_box.size.w = bl_size.w; }
-        grect_align(&text_draw_box, &subtitle_encompassing_bounds, GAlignLeft, false);
+        if (draw_br && !two_lines) { text_draw_box.size.w = bl_size.w; }
+        grect_align(&text_draw_box, &subtitle_encompassing_bounds, GAlignTopLeft, false);
 
         graphics_draw_text(
             ctx,
@@ -338,4 +360,35 @@ void draw_menu_color_tag(GColor color, GRect layer_bounds, GContext* ctx) {
     GRect tag_rect = layer_bounds;
     tag_rect.size.w = PLURBLE_COLOR_TAG_WIDTH;
     graphics_fill_rect(ctx, tag_rect, 0, GCornerNone);
+}
+
+void draw_image_scaled(
+    const uint8_t* img_data,
+    uint16_t img_width,
+    uint16_t img_height,
+    GPoint origin,
+    uint16_t scale,
+    GContext* ctx
+) {
+    // GBitmap* fb = graphics_capture_frame_buffer(ctx);
+
+    uint16_t scaled_w = img_width * scale;
+    uint16_t scaled_h = img_height * scale;
+
+    for (uint16_t y = 0; y < scaled_h; y++) {
+        for (uint16_t x = 0; x < scaled_w; x++) {
+            // TODO: convert into framebuffer modification
+            uint16_t i = ((y / scale) * img_width + (x / scale));
+            graphics_context_set_stroke_color(
+                ctx,
+                (GColor) {img_data[i] | 0b11000000}
+            );
+            graphics_draw_pixel(
+                ctx,
+                GPoint(origin.x + x, origin.y + y)
+            );
+        }
+    }
+
+    // graphics_release_frame_buffer(ctx, fb);
 }

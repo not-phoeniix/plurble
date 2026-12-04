@@ -6,6 +6,7 @@ enum CacheKeys {
     Groups = "cachedGroups",
     ApiToken = "cachedApiToken",
     SystemId = "cachedSystemId",
+    ShowPfp = "cachedShowPfp",
     CurrentFronts = "cachedCurrentFrontMessages",
     AppVersion = "cachedAppVersion",
     PrevFetchTime = "cachedPrevFetchTime",
@@ -190,4 +191,12 @@ export function clearAllCache() {
     for (const key in CacheKeys) {
         localStorage.removeItem(key);
     }
+}
+
+export function getShowPfp(): boolean {
+    return localStorage.getItem(CacheKeys.ShowPfp) === "true";
+}
+
+export function cacheShowPfp(showPfp: boolean) {
+    localStorage.setItem(CacheKeys.ShowPfp, showPfp ? "true" : "false");
 }

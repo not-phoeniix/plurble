@@ -118,7 +118,14 @@ async function fetchGroups(backend: APIImpl, uid: string, useCache: boolean): Pr
     return groups;
 }
 
-async function fetchAndSendFirstPfp(frontables: Frontable[], currentFronts: FrontEntry[]) {
+async function fetchAndSendFirstPfp() {
+    const frontables = cache.getAllFrontables();
+    const currentFronts = cache.getCurrentFronts();
+    if (!frontables || !currentFronts) {
+        console.log("WARNING: cannot send pfp, frontables or current fronts not cached!");
+        return;
+    }
+
     if (currentFronts.length === 0) {
         console.log("WARNING: current fronts array length is 0!!!!");
         return;
@@ -131,7 +138,7 @@ async function fetchAndSendFirstPfp(frontables: Frontable[], currentFronts: Fron
         console.log(`fetching avatar pfp url '${f.avatarUrl}'...`);
 
         return utils.fetchImageCanvas(f.avatarUrl)
-            .then(desc => utils.compressImageData(desc, utils.BAYER_DITHER_4X4))
+            .then(desc => utils.compressImageData(desc, utils.BAYER_DITHER_2X2))
             .then(messaging.sendPfpPixelsToWatch)
             .then(() => console.log("fetched and sent pfp data to wach!"))
             .catch(console.error);
@@ -165,7 +172,7 @@ async function fetchAndSendAllData(backend: APIImpl, uid: string, useCache: bool
 
     await Promise.all([
         messaging.sendDataBatchToWatch(frontables, currentFronters, groups),
-        fetchAndSendFirstPfp(cache.getAllFrontables()!, cache.getCurrentFronts()!),
+        fetchAndSendFirstPfp(),
     ]);
 }
 
@@ -323,12 +330,8 @@ Pebble.addEventListener("appmessage", async (e) => {
                 .then((entries) => {
                     if (entries !== undefined) {
                         cache.cacheCurrentFronts(entries);
-                        messaging.sendCurrentFrontersToWatch(entries);
-
-                        fetchAndSendFirstPfp(
-                            cache.getAllFrontables()!,
-                            cache.getCurrentFronts()!
-                        );
+                        messaging.sendCurrentFrontersToWatch(entries.slice());
+                        fetchAndSendFirstPfp();
 
                     } else {
                         console.warn("WARNING: backend set fronters replied with undefined!!");
@@ -384,6 +387,12 @@ Pebble.addEventListener("webviewclosed", async (e: any) => {
     };
     const settingsDict: DictType = clay.getSettings(e.response, false);
 
+    // update pfp-showing cache
+    const grabbedPfp = settingsDict.EnablePfp?.value;
+    if (grabbedPfp !== undefined) {
+        cache.cacheShowPfp(grabbedPfp);
+    }
+
     // update interval value cache
     const grabbedInterval = settingsDict.FetchInterval?.value;
     if (grabbedInterval) {
@@ -429,5 +438,10 @@ Pebble.addEventListener("webviewclosed", async (e: any) => {
 
     PebbleTS.sendAppMessage(msgDict)
         .then(() => console.log("sent config data to pebble!"))
+        .then(() => {
+            if (cache.getShowPfp()) {
+                fetchAndSendFirstPfp();
+            }
+        })
         .catch(err => console.error(`ERROR: failed to send config data to pebble! err --> ${err}`));
 });

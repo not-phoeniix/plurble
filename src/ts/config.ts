@@ -4,7 +4,7 @@ import * as cache from "./cache";
 import initialConfig from "./config.json";
 
 // @ts-ignore
-import { ClayConfig } from "@rebble/clay";
+import Clay, { ClayConfig } from "@rebble/clay";
 
 let currentBackendStr = cache.getBackend() || "pluralKit";
 
@@ -43,14 +43,14 @@ function customClay(this: ClayConfig) {
         });
     }
 
-    clayConfig.on(clayConfig.EVENTS.AFTER_BUILD, function () {
+    clayConfig.on(clayConfig.EVENTS.AFTER_BUILD, () => {
         const backendDropdown = clayConfig.getItemByMessageKey("Backend");
         showCurrentBackendOptions(backendDropdown);
         backendDropdown.on("change", () => showCurrentBackendOptions(backendDropdown));
     });
 }
 
-function onShowConfig(clay: any) {
+function onShowConfig(clay: Clay) {
     let allItems = [];
     const backendDropdownOptions: { label: string; value: string; }[] = [];
 
@@ -119,6 +119,7 @@ function init() {
     const Clay = require("@rebble/clay");
     const clay = new Clay(initialConfig, customClay, { autoHandleEvents: false });
     Pebble.addEventListener("showConfiguration", () => onShowConfig(clay));
+
     console.log("config initialized!");
     return clay;
 }
