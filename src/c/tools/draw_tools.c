@@ -376,6 +376,7 @@ static void bmp_set_pixel(GBitmapDataRowInfo row_info, GPoint point, uint8_t arg
     };
 
     static const uint8_t MAX_LUMINANCE = 0b11 * 3;
+    // TODO: make these dynamic and calculated on the phone
     static const uint8_t WHITE_CUTOFF = MAX_LUMINANCE - 3;
     static const uint8_t BLACK_CUTOFF = 1;
     // channels added, scaled by alpha (max is 9, min is 0)
@@ -402,7 +403,8 @@ static void bmp_set_pixel(GBitmapDataRowInfo row_info, GPoint point, uint8_t arg
 #define MAX(a, b) (((a) * (a > b)) + ((b) * (a <= b)))
 
 void draw_image_scaled(
-    const uint8_t* img_data_argb,
+    const uint8_t* indices_4bit,
+    const uint8_t* palette_argb,
     uint16_t img_width,
     uint16_t img_height,
     GPoint origin,
@@ -428,15 +430,13 @@ void draw_image_scaled(
 
         // iterate across all visible columns, clamped to be within our img bounds
         uint16_t min_x = MAX(info.min_x, origin.x);
-        uint16_t max_x = MIN(MIN(info.max_x, origin.x + (img_width * scale)), bounds_max_x);
+        uint16_t max_x = MIN(MIN(info.max_x, origin.x + (img_width * scale)), bounds_max_x) - 1;
 
         for (uint16_t x = min_x; x <= max_x; x++) {
-            uint16_t i = (((y - origin.y) / scale) * img_width + ((x - origin.x) / scale));
-            bmp_set_pixel(
-                info,
-                GPoint(x, y),
-                img_data_argb[i]
-            );
+            uint16_t index_i = (((y - origin.y) / scale) * img_width + ((x - origin.x) / scale));
+            uint16_t palette_i = indices_4bit[index_i / 2] >> ((index_i % 2) * 4) & 0b1111;
+            uint8_t argb = palette_argb[palette_i];
+            bmp_set_pixel(info, GPoint(x, y), argb);
         }
     }
 

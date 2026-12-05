@@ -395,60 +395,56 @@ static bool handle_api_groups(DictionaryIterator* iter) {
 }
 
 // returns whether or not data has finished sending
-static bool handle_api_pixels(DictionaryIterator* iter) {
+static bool handle_api_pfp(DictionaryIterator* iter) {
     // using regular ints here so APP_LOG printf doesn't yell at me lol
-    static int pixel_counter = 0;
-    static int total_pixels = 0;
+    static int index_counter = 0;
+    static int total_indices = 0;
 
-    Tuple* num_pixels = dict_find(iter, MESSAGE_KEY_NumPfpPixels);
-    if (num_pixels != NULL) {
-        total_pixels = num_pixels->value->int32;
-        pixel_counter = 0;
+    Tuple* num_indices = dict_find(iter, MESSAGE_KEY_NumPfpIndices);
+    if (num_indices != NULL) {
+        total_indices = num_indices->value->int32;
+        index_counter = 0;
 
         APP_LOG(
             APP_LOG_LEVEL_INFO,
-            "Identified start of pixel message sequence, expected total transfer count: %d",
-            pixel_counter
+            "Identified start of index message sequence, expected total transfer count: %d",
+            index_counter
         );
     }
 
-    // handle current fronters byte data being sent
-    Tuple* pixels = dict_find(iter, MESSAGE_KEY_PfpPixel);
-    Tuple* pixel_batch_size = dict_find(iter, MESSAGE_KEY_NumPfpPixelsInBatch);
-    if (pixels != NULL) {
+    // save palette (will always be small enough to fit in 1 message)
+    Tuple* palette = dict_find(iter, MESSAGE_KEY_PfpPalette);
+    if (palette != NULL) {
+        cache_set_pfp_palette(palette->value->data);
+    }
+
+    // handle index byte data being sent
+    Tuple* indices = dict_find(iter, MESSAGE_KEY_PfpIndices);
+    Tuple* pixel_batch_size = dict_find(iter, MESSAGE_KEY_NumPfpIndicesInBatch);
+    if (indices != NULL) {
         int32_t batch_size = pixel_batch_size->value->int32;
+        cache_set_pfp_indices(
+            indices->value->data,
+            index_counter,
+            batch_size
+        );
+        index_counter += batch_size;
 
-        uint8_t* pixel_byte_arr = pixels->value->data;
-
-        for (int32_t i = 0; i < batch_size; i++) {
-            uint8_t pixel = pixel_byte_arr[i];
-
-            cache_set_pfp_pixel(pixel, pixel_counter);
-
-            pixel_counter++;
-
-            static uint16_t percent_prev = 1000;
-            // trying to avoid floats by adding precision
-            uint16_t percent = (pixel_counter * 1000 / total_pixels) / 10;
-            if (percent % 10 == 0 && percent != percent_prev) {
-                APP_LOG(
-                    APP_LOG_LEVEL_DEBUG,
-                    "Image send progress: %u\%",
-                    percent
-                );
-            }
-            percent_prev = percent;
-        }
+        APP_LOG(
+            APP_LOG_LEVEL_INFO,
+            "pfp image transfer at %u%",
+            index_counter * 100 / total_indices
+        );
     }
 
     if (
-        (pixel_counter >= total_pixels && total_pixels != 0) ||
-        (num_pixels != NULL && total_pixels == 0)
+        (index_counter >= total_indices && total_indices != 0) ||
+        (num_indices != NULL && total_indices == 0)
     ) {
-        APP_LOG(APP_LOG_LEVEL_INFO, "All pixels recieved!");
+        APP_LOG(APP_LOG_LEVEL_INFO, "All indices recieved!");
 
-        total_pixels = 0;
-        pixel_counter = 0;
+        total_indices = 0;
+        index_counter = 0;
 
         return true;
     }
@@ -503,7 +499,7 @@ static void handle_api_inbox(DictionaryIterator* iter, ClaySettings* settings, b
     show_pfp_prev = show_pfp_now;
 
     if (settings_get()->show_pfp) {
-        handle_api_pixels(iter);
+        handle_api_pfp(iter);
     }
 
     // data flushing has two situations:

@@ -138,8 +138,8 @@ async function fetchAndSendFirstPfp() {
         console.log(`fetching avatar pfp url '${f.avatarUrl}'...`);
 
         return utils.fetchImageCanvas(f.avatarUrl)
-            .then(desc => utils.compressImageData(desc, utils.BAYER_DITHER_2X2))
-            .then(messaging.sendPfpPixelsToWatch)
+            .then(desc => utils.compressImageData(desc, utils.BAYER_DITHER_8X8))
+            .then(messaging.sendPfpToWatch)
             .then(() => console.log("fetched and sent pfp data to wach!"))
             .catch(console.error);
     } else if (f) {

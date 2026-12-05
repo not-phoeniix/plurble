@@ -58,8 +58,9 @@ static IndexList members;
 static IndexList custom_fronts;
 static IndexList current_fronters;
 static GroupSystem groups;
-static uint8_t* pfp_bitmap_data;
-static GBitmap* pfp_bitmap;
+static bool pfp_initialized = false;
+static uint8_t* pfp_image_palette = NULL;
+static uint8_t* pfp_image_indices = NULL;
 
 static CurrentFrontData* current_fronter_queue = NULL;
 static uint16_t current_fronter_queue_count = 0;
@@ -153,48 +154,70 @@ void cache_clear_groups() {
 }
 
 void cache_pfp_init() {
-    pfp_bitmap_data = malloc(sizeof(uint8_t) * FRONTABLE_PFP_SIZE * FRONTABLE_PFP_SIZE);
-    pfp_bitmap = gbitmap_create_blank(
-        GSize(FRONTABLE_PFP_SIZE, FRONTABLE_PFP_SIZE),
-        GBitmapFormat8Bit
-    );
-    gbitmap_set_data(
-        pfp_bitmap,
-        pfp_bitmap_data,
-        GBitmapFormat8Bit,
-        sizeof(uint8_t) * FRONTABLE_PFP_SIZE,
-        false
-    );
-    gbitmap_set_bounds(
-        pfp_bitmap,
-        GRect(0, 0, FRONTABLE_PFP_SIZE, FRONTABLE_PFP_SIZE)
-    );
+    if (pfp_initialized) {
+        APP_LOG(APP_LOG_LEVEL_DEBUG, "cannot init pfp cache, it's already initialized!");
+        return;
+    }
+
+    APP_LOG(APP_LOG_LEVEL_DEBUG, "initializing pfp cache...");
+
+    pfp_image_palette = malloc(sizeof(uint8_t) * FRONTABLE_PFP_PALETTE_SIZE);
+    pfp_image_indices = malloc(sizeof(uint8_t) * FRONTABLE_PFP_SIZE * FRONTABLE_PFP_SIZE / 2);
+
+    APP_LOG(APP_LOG_LEVEL_DEBUG, "pfp cache data initialized!!!");
+    pfp_initialized = true;
 }
 
 void cache_pfp_deinit() {
-    free(pfp_bitmap_data);
-    gbitmap_destroy(pfp_bitmap);
-    pfp_bitmap_data = NULL;
-    pfp_bitmap = NULL;
+    if (!pfp_initialized) {
+        APP_LOG(APP_LOG_LEVEL_DEBUG, "cannot deinit pfp cache, it's already deinitialized!");
+        return;
+    }
+
+    APP_LOG(APP_LOG_LEVEL_DEBUG, "deinitializing pfp cache...");
+
+    free(pfp_image_palette);
+    free(pfp_image_indices);
+    pfp_image_palette = NULL;
+    pfp_image_indices = NULL;
+
+    APP_LOG(APP_LOG_LEVEL_DEBUG, "pfp cache data deinitialized!!!");
 }
 
-void cache_set_pfp_pixel(uint8_t argb, uint16_t i) {
-    pfp_bitmap_data[i] = argb;
+void cache_set_pfp_indices(const uint8_t* indices, uint16_t start_i, uint16_t count) {
+    memcpy(
+        &pfp_image_indices[start_i],
+        indices,
+        sizeof(uint8_t) * count
+    );
 }
 
-const GBitmap* cache_get_pfp_bitmap() {
-    return pfp_bitmap;
+void cache_set_pfp_palette(const uint8_t* palette) {
+    memcpy(
+        pfp_image_palette,
+        palette,
+        sizeof(uint8_t) * FRONTABLE_PFP_PALETTE_SIZE
+    );
 }
 
-const uint8_t* cache_get_pfp_data() {
-    return pfp_bitmap_data;
+const uint8_t* cache_get_pfp_indices() {
+    return pfp_image_indices;
+}
+
+const uint8_t* cache_get_pfp_palette() {
+    return pfp_image_palette;
 }
 
 void cache_clear_pfp() {
     memset(
-        pfp_bitmap_data,
+        pfp_image_indices,
         0,
-        sizeof(pfp_bitmap_data[0]) * FRONTABLE_PFP_SIZE * FRONTABLE_PFP_SIZE
+        sizeof(uint8_t) * FRONTABLE_PFP_SIZE * FRONTABLE_PFP_SIZE / 2
+    );
+    memset(
+        pfp_image_palette,
+        0,
+        sizeof(uint8_t) * FRONTABLE_PFP_PALETTE_SIZE
     );
 }
 
@@ -285,6 +308,7 @@ static void store_pronoun_map(char* pronoun_map, size_t pronoun_map_size) {
 }
 
 static void store_frontables(char* pronoun_map) {
+    // TODO: allocate memory to store frontables per chunk, not all at once . to save memory
     CompressedFrontable* frontables_to_store = (CompressedFrontable*)malloc(
         sizeof(CompressedFrontable) * MAX_CACHED_FRONTABLES
     );
@@ -605,9 +629,7 @@ void frontable_cache_deinit() {
     index_list_destroy(&custom_fronts);
     index_list_destroy(&current_fronters);
 
-    if (pfp_bitmap_data != NULL && pfp_bitmap != NULL) {
-        cache_pfp_deinit();
-    }
+    cache_pfp_deinit();
 
     free(current_fronter_queue);
     current_fronter_queue = NULL;

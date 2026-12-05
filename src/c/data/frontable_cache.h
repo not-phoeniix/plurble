@@ -24,9 +24,10 @@ void cache_clear_groups();
 
 void cache_pfp_init();
 void cache_pfp_deinit();
-void cache_set_pfp_pixel(uint8_t argb, uint16_t i);
-const GBitmap* cache_get_pfp_bitmap();
-const uint8_t* cache_get_pfp_data();
+void cache_set_pfp_indices(const uint8_t* indices, uint16_t start_i, uint16_t count);
+void cache_set_pfp_palette(const uint8_t* palette);
+const uint8_t* cache_get_pfp_indices();
+const uint8_t* cache_get_pfp_palette();
 void cache_clear_pfp();
 
 void cache_update_frontable_lists();

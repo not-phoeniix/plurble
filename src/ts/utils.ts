@@ -167,7 +167,7 @@ export async function fetchBlob(routeDesc: RouteDescription): Promise<{ status: 
     }
 }
 
-interface ImageDesc {
+export interface ImageDesc {
     rgbData: Uint8Array;
     width: number;
     height: number;
@@ -216,6 +216,8 @@ export async function fetchImageCanvas(url: string): Promise<ImageDesc> {
 }
 
 export const PFP_COMPRESSED_SIZE = 48;
+export const PFP_PALETTE_SIZE = 16;
+export const PFP_INDEX_COUNT_PER_BIT = 2;
 const DITHER_STRENGTH_DEFAULT = 0.3;
 
 export interface DitherAlgo {
@@ -238,11 +240,101 @@ export const BAYER_DITHER_4X4 = {
         3, 11, 1, 9,
         15, 7, 13, 5,
     ],
-    size: 2,
+    size: 4,
+    strength: DITHER_STRENGTH_DEFAULT,
+};
+export const BAYER_DITHER_8X8 = {
+    matrix: [
+        0, 32, 8, 40, 2, 34, 10, 42,
+        48, 16, 56, 24, 50, 18, 58, 26,
+        12, 44, 4, 36, 14, 46, 6, 38,
+        60, 28, 52, 20, 62, 30, 54, 22,
+        3, 35, 11, 43, 1, 33, 9, 41,
+        51, 19, 59, 27, 49, 17, 57, 25,
+        15, 47, 7, 39, 13, 45, 5, 37,
+        63, 31, 55, 23, 61, 29, 53, 21,
+    ],
+    size: 8,
     strength: DITHER_STRENGTH_DEFAULT,
 };
 
-export function compressImageData(image: ImageDesc, dither: DitherAlgo): Uint8Array {
+interface RGBColor {
+    r: number;
+    g: number;
+    b: number;
+};
+
+function applyDither(x: number, y: number, color: RGBColor, dither: DitherAlgo) {
+    const xBayerIdx = x % dither.size;
+    const yBayerIdx = y % dither.size;
+
+    let ditherOffset = dither.matrix[yBayerIdx * dither.size + xBayerIdx];
+    ditherOffset /= (dither.size * dither.size);
+    ditherOffset -= 0.5;
+    ditherOffset *= dither.strength;
+
+    return {
+        r: color.r + Math.floor(ditherOffset * 0XFF),
+        g: color.g + Math.floor(ditherOffset * 0XFF),
+        b: color.b + Math.floor(ditherOffset * 0XFF),
+    };
+}
+
+// converts 32 bit colors to 8 bit colors, always full alpha
+function quantizeColor(color: RGBColor) {
+    // 0-255 --> 0-3
+    const eightToTwoBit = (eightBit: number) => Math.floor(eightBit * 4 / 256);
+
+    let argb = 0b11000000;
+    argb |= eightToTwoBit(color.r) << 4;
+    argb |= eightToTwoBit(color.g) << 2;
+    argb |= eightToTwoBit(color.b) << 0;
+
+    return argb;
+}
+
+const TWO_TO_EIGHT_BIT = [
+    0x00, // 0b00
+    0x55, // 0b01
+    0xAA, // 0b10
+    0xFF, // 0b11
+];
+
+function getClosestColorIndex(palette: Uint8Array, color: RGBColor) {
+    const calcDSqr = (color: RGBColor, desiredColorArgb: number) => {
+        const desiredR = TWO_TO_EIGHT_BIT[(desiredColorArgb >> 4) & 0b11];
+        const desiredG = TWO_TO_EIGHT_BIT[(desiredColorArgb >> 2) & 0b11];
+        const desiredB = TWO_TO_EIGHT_BIT[(desiredColorArgb >> 0) & 0b11];
+
+        const deltaR = desiredR - color.r;
+        const deltaG = desiredG - color.g;
+        const deltaB = desiredB - color.b;
+
+        return (deltaR * deltaR) + (deltaG * deltaG) + (deltaB * deltaB);
+    }
+
+    let idx = 0;
+    let closestDSqr = 1000000000000000;
+
+    for (let i = 0; i < palette.length; i++) {
+        const dSqr = calcDSqr(color, palette[i]);
+
+        const closer = dSqr < closestDSqr;
+
+        // branchless saving of indices/dsqr's
+        idx = (idx * Number(!closer)) + (i * Number(closer));
+        closestDSqr = (closestDSqr * Number(!closer)) + (dSqr * Number(closer));
+    }
+
+    return idx;
+}
+
+export interface CompressedImageData {
+    indices: Uint8Array;
+    palette: Uint8Array;
+}
+
+export function compressImageData(image: ImageDesc, dither?: DitherAlgo): CompressedImageData {
     const getPx = (x: number, y: number) => {
         const i = (y * image.width + x) * 3;
         return {
@@ -252,47 +344,57 @@ export function compressImageData(image: ImageDesc, dither: DitherAlgo): Uint8Ar
         };
     };
 
-    // 0-255 --> 0-3
-    const eightToTwoBit = (eightBit: number) => {
-        return Math.floor(eightBit * 4 / 256);
-    }
+    type ForEachPixelCallback = (x: number, y: number, i: number, color: RGBColor) => void;
+    const forEachPixel = (callback: ForEachPixelCallback) => {
+        let i = 0;
+        for (let y = 0; y < PFP_COMPRESSED_SIZE; y++) {
+            for (let x = 0; x < PFP_COMPRESSED_SIZE; x++) {
+                const xPercent = x / PFP_COMPRESSED_SIZE;
+                const yPercent = y / PFP_COMPRESSED_SIZE;
+                const color = getPx(
+                    Math.floor(image.width * xPercent),
+                    Math.floor(image.height * yPercent)
+                );
 
-    const retArr = new Uint8Array(PFP_COMPRESSED_SIZE * PFP_COMPRESSED_SIZE);
-    let i = 0;
-    for (let y = 0; y < PFP_COMPRESSED_SIZE; y++) {
-        for (let x = 0; x < PFP_COMPRESSED_SIZE; x++) {
-            // grab pixel
-            const xPercent = x / PFP_COMPRESSED_SIZE;
-            const yPercent = y / PFP_COMPRESSED_SIZE;
-            let { r, g, b } = getPx(
-                Math.floor(image.width * xPercent),
-                Math.floor(image.height * yPercent)
-            );
-
-            // apply dither
-            let ditherOffset = 0;
-            if (dither) {
-                const xBayerIdx = x % dither.size;
-                const yBayerIdx = y % dither.size;
-                let ditherOffset = dither.matrix[yBayerIdx * dither.size + xBayerIdx];
-                ditherOffset /= (dither.size * dither.size);
-                ditherOffset -= 0.5;
-                ditherOffset *= dither.size;
+                callback(x, y, i++, color);
             }
-            r += Math.floor(ditherOffset * 0XFF);
-            g += Math.floor(ditherOffset * 0XFF);
-            b += Math.floor(ditherOffset * 0XFF);
-
-            // quantize to 8bit
-            let argb = 0b11000000;
-            argb |= eightToTwoBit(r) << 4;
-            argb |= eightToTwoBit(g) << 2;
-            argb |= eightToTwoBit(b) << 0;
-
-            // save in array and continue
-            retArr[i++] = argb;
         }
-    }
+    };
 
-    return retArr;
+    // iterate to calculate palette
+    const colorFreq: Record<number, number> = {};
+    forEachPixel((x, y, i, color) => {
+        const argb = quantizeColor(color);
+        // store the frequency of the appearance of that color
+        colorFreq[argb] ||= 0;
+        colorFreq[argb]++;
+    });
+    const colorFreqArr: { argb: number, freq: number }[] = [];
+    for (const [numStr, freq] of Object.entries(colorFreq)) {
+        // convert frequencies to an array
+        colorFreqArr.push({ argb: Number(numStr), freq });
+    }
+    // sort array by most frequent to convert to the most frequently used colors
+    colorFreqArr.sort((a, b) => b.freq - a.freq);
+    const palette = new Uint8Array(
+        colorFreqArr.slice(0, PFP_PALETTE_SIZE - 1).map(({ argb }) => argb)
+    );
+    console.log(palette.join(" "));
+
+    // then re-iterate to assign indices for palette in index array
+    const indices = new Uint8Array(PFP_COMPRESSED_SIZE * PFP_COMPRESSED_SIZE / PFP_INDEX_COUNT_PER_BIT);
+    forEachPixel((x, y, i, color) => {
+        if (dither) {
+            color = applyDither(x, y, color, dither);
+        }
+        const paletteIdx = getClosestColorIndex(palette, color);
+
+        const arrIdx = Math.floor(i / PFP_INDEX_COUNT_PER_BIT);
+        const shiftAmt = (i % PFP_INDEX_COUNT_PER_BIT) * (8 / PFP_INDEX_COUNT_PER_BIT);
+
+        // save in array and continue
+        indices[arrIdx] |= (paletteIdx << shiftAmt);
+    });
+
+    return { indices, palette };
 }

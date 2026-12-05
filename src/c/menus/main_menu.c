@@ -276,7 +276,8 @@ static void main_layer_update_proc(Layer* layer, GContext* ctx) {
         }
 
         draw_image_scaled(
-            cache_get_pfp_data(),
+            cache_get_pfp_indices(),
+            cache_get_pfp_palette(),
             FRONTABLE_PFP_SIZE,
             FRONTABLE_PFP_SIZE,
             origin,

@@ -5,11 +5,11 @@ import * as utils from "./utils";
 const FRONTABLES_PER_MESSAGE = 32;
 const CURRENT_FRONTS_PER_MESSAGE = 16;
 const GROUPS_PER_MESSAGE = 32;
-const PIXELS_PER_MESSAGE = 512;
+const INDICES_PER_MESSAGE = 512;
 const FRONTABLE_NAME_LENGTH = 32;
 const FRONTABLE_PRONOUNS_LENGTH = 16;
 const GROUP_NAME_LENGTH = 32;
-const FRONTABLE_SYSTEM_MAX_FRONTABLES = 200;
+const FRONTABLE_SYSTEM_MAX_FRONTABLES = 300;
 const GROUP_SYSTEM_MAX_GROUPS = 32;
 const DELIMETER = ';';
 const DEFAULT_COLOR = "#000000";
@@ -227,34 +227,35 @@ function assembleCurrentFrontMessages(currentFronters: FrontEntry[]) {
     return messages;
 }
 
-function assembleFirstFronterPixelMessages(argbColorArr: Uint8Array) {
-    const numPixels = utils.PFP_COMPRESSED_SIZE * utils.PFP_COMPRESSED_SIZE;
-    const numMessages = Math.ceil(numPixels / PIXELS_PER_MESSAGE);
+function assembleFirstFronterPixelMessages(imageData: utils.CompressedImageData) {
+    const numIndices = utils.PFP_COMPRESSED_SIZE * utils.PFP_COMPRESSED_SIZE / utils.PFP_INDEX_COUNT_PER_BIT;
+    const numMessages = Math.ceil(numIndices / INDICES_PER_MESSAGE);
 
     const messages: AppMessageDesc[] = [];
 
-    let pixelOffset = 0;
-    let pixelsRemaining = numPixels;
+    let indexOffset = 0;
+    let indicesRemaining = numIndices;
     for (let i = 0; i < numMessages; i++) {
-        const batchSize = Math.min(pixelsRemaining, PIXELS_PER_MESSAGE);
+        const batchSize = Math.min(indicesRemaining, INDICES_PER_MESSAGE);
 
-        const toSend = [];
+        const indicesToSend = [];
         for (let j = 0; j < batchSize; j++) {
-            toSend.push(argbColorArr[pixelOffset + j]);
+            indicesToSend.push(imageData.indices[indexOffset + j]);
         }
 
         const msg: AppMessageDesc = {
-            PfpPixel: toSend,
-            NumPfpPixelsInBatch: batchSize,
+            PfpIndices: indicesToSend,
+            NumPfpIndicesInBatch: batchSize,
         };
 
-        if (i == 0) {
-            msg.NumPfpPixels = numPixels;
+        if (i === 0) {
+            msg.NumPfpIndices = numIndices;
+            msg.PfpPalette = Array.from(imageData.palette);
         }
 
         messages.push(msg);
-        pixelOffset += batchSize;
-        pixelsRemaining -= batchSize;
+        indexOffset += batchSize;
+        indicesRemaining -= batchSize;
     }
 
     return messages;
@@ -296,8 +297,8 @@ export async function sendGroupsToWatch(groups: Group[]) {
     }
 }
 
-export async function sendPfpPixelsToWatch(argbColorArr: Uint8Array) {
-    const messages = assembleFirstFronterPixelMessages(argbColorArr);
+export async function sendPfpToWatch(imageData: utils.CompressedImageData) {
+    const messages = assembleFirstFronterPixelMessages(imageData);
 
     for (const msg of messages) {
         await PebbleTS.sendAppMessage(msg)
