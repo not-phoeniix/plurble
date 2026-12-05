@@ -65,7 +65,7 @@ void custom_fronts_menu_push() {
         settings_register_update_color_callback(update_colors);
     }
 
-    frontable_menu_window_push(menu, false, true);
+    frontable_menu_window_push(menu, false, false);
 }
 
 void custom_fronts_menu_deinit() {

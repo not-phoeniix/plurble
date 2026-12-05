@@ -209,6 +209,8 @@ const uint8_t* cache_get_pfp_palette() {
 }
 
 void cache_clear_pfp() {
+    if (!pfp_initialized) return;
+
     memset(
         pfp_image_indices,
         0,

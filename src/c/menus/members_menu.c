@@ -201,7 +201,7 @@ void members_menu_push() {
         groups_initialized = true;
     }
 
-    frontable_menu_window_push(root_menu, false, true);
+    frontable_menu_window_push(root_menu, false, false);
 }
 
 void members_menu_deinit() {

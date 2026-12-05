@@ -236,9 +236,10 @@ static void main_layer_update_proc(Layer* layer, GContext* ctx) {
     graphics_context_set_fill_color(ctx, bg_color);
     graphics_fill_rect(ctx, bounds, 0, GCornerNone);
 
-    bool big_mode = cache_get_current_fronters_list()->count == 1;
     bool show_pfp = settings_get()->show_pfp &&
                     cache_get_current_fronters_list()->count > 0;
+    bool big_mode = show_pfp && cache_get_current_fronters_list()->count == 1;
+
 #ifdef PBL_ROUND
     show_pfp &= big_mode;
 
